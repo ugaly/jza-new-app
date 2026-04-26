@@ -8,21 +8,72 @@ import { Platform } from 'react-native';
 const tintColorLight = '#0a7ea4';
 const tintColorDark = '#fff';
 
+export type AppColors = {
+  background: string;
+  surface: string;
+  surfaceMuted: string;
+  border: string;
+  borderMuted: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  primary: string;
+  success: string;
+  warning: string;
+  danger: string;
+  dangerLight: string;
+  info: string;
+};
+
+export const lightColors: AppColors = {
+  background: '#F4F7FB',
+  surface: '#FFFFFF',
+  surfaceMuted: '#EEF3F8',
+  border: '#D7E0EA',
+  borderMuted: '#E6EDF5',
+  textPrimary: '#0F172A',
+  textSecondary: '#475569',
+  textMuted: '#64748B',
+  primary: '#F97316',
+  success: '#16A34A',
+  warning: '#F59E0B',
+  danger: '#DC2626',
+  dangerLight: '#FEE2E2',
+  info: '#2563EB',
+};
+
+export const darkColors: AppColors = {
+  background: '#0B1120',
+  surface: '#111827',
+  surfaceMuted: '#1E293B',
+  border: '#334155',
+  borderMuted: '#1F2937',
+  textPrimary: '#F8FAFC',
+  textSecondary: '#CBD5E1',
+  textMuted: '#94A3B8',
+  primary: '#FB923C',
+  success: '#22C55E',
+  warning: '#FBBF24',
+  danger: '#F87171',
+  dangerLight: '#7F1D1D',
+  info: '#60A5FA',
+};
+
 export const Colors = {
   light: {
-    text: '#11181C',
-    background: '#fff',
+    text: lightColors.textPrimary,
+    background: lightColors.background,
     tint: tintColorLight,
-    icon: '#687076',
-    tabIconDefault: '#687076',
+    icon: lightColors.textMuted,
+    tabIconDefault: lightColors.textMuted,
     tabIconSelected: tintColorLight,
   },
   dark: {
-    text: '#ECEDEE',
-    background: '#151718',
+    text: darkColors.textPrimary,
+    background: darkColors.background,
     tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
+    icon: darkColors.textMuted,
+    tabIconDefault: darkColors.textMuted,
     tabIconSelected: tintColorDark,
   },
 };

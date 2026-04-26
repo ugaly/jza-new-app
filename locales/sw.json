@@ -1,0 +1,342 @@
+{
+  "language": {
+    "select_title": "Chagua Lugha Yako",
+    "select_subtitle": "Chagua lugha unayopendelea kuendelea",
+    "english": "Kiingereza",
+    "swahili": "Kiswahili",
+    "continue": "Endelea",
+    "change": "Badilisha Lugha"
+  },
+  "welcome": {
+    "badge": "JZA Dereva",
+    "feature_tracking": "Ufuatiliaji wa muda halisi",
+    "feature_deliveries": "Utoaji wa akili",
+    "feature_secure": "Salama na imara",
+    "headline": "Usafirishaji wa Akili\nUliofanywa Rahisi",
+    "subtitle": "Endelea kupata taarifa kila hatua kwa ufuatiliaji wa moja kwa moja na usimamizi wa utoaji.",
+    "get_started": "Anza Sasa",
+    "footer": "Lango la dereva · Ingia kwa usalama"
+  },
+  "login": {
+    "title": "Ingia kama Dereva",
+    "subtitle": "Ingia ili ufikie dashibodi yako",
+    "username_placeholder": "Jina la mtumiaji",
+    "password_placeholder": "Nywila",
+    "forgot_password": "Umesahau nywila?",
+    "sign_in": "Ingia",
+    "secure_portal": "lango salama",
+    "help_text": "Una tatizo? Wasiliana na",
+    "dispatch_support": "msaada wa usimamizi",
+    "error_empty": "Tafadhali ingiza jina la mtumiaji na nywila.",
+    "error_invalid": "Taarifa si sahihi. Tafadhali jaribu tena."
+  },
+  "tabs": {
+    "home": "Nyumbani",
+    "menu": "Menyu",
+    "location": "Mahali",
+    "messages": "Ujumbe",
+    "profile": "Wasifu"
+  },
+  "menu": {
+    "title": "Menyu",
+    "subtitle": "Ufikiaji wa haraka kwa zana za dereva unazotumia mara nyingi.",
+    "driver_tools": "Zana za dereva",
+    "quick_access": "Ufikiaji wa haraka",
+    "quick_access_subtitle": "Fungua zana za moja kwa moja sasa na uache nyingine tayari unapoongeza huduma za backend baadaye.",
+    "coming_soon": "Inakuja",
+    "items": {
+      "journeys": {
+        "title": "Safari",
+        "description": "Ona safari ulizopewa na shughuli za njia za kila siku."
+      },
+      "expenses": {
+        "title": "Matumizi",
+        "description": "Fuatilia mafuta, tozo za barabara, na gharama za utoaji."
+      },
+      "liveLocation": {
+        "title": "Mahali pa moja kwa moja",
+        "description": "Fungua ramani ya ufuatiliaji wa sasa na hali ya njia."
+      },
+      "burden": {
+        "title": "Madeni",
+        "description": "Fuatilia burden za kampuni, makato, au madeni ya dereva kama yapo."
+      },
+      "documents": {
+        "title": "Nyaraka",
+        "description": "Hifadhi maelezo ya utoaji, risiti, na nyaraka sehemu moja."
+      },
+      "safety": {
+        "title": "Usalama",
+        "description": "Pata tahadhari, orodha za ukaguzi, na hatua za msaada wa barabarani."
+      }
+    }
+  },
+  "journeys": {
+    "title": "Safari",
+    "subtitle": "Safari za mwezi huu, huku safari inayotumika sasa ikionyeshwa juu na kwa rangi tofauti.",
+    "driver": "Dereva",
+    "horse_number": "Namba ya horse",
+    "trailer_number": "Namba ya trailer",
+    "from": "Kutoka",
+    "to": "Kwenda",
+    "price": "Bei ya kwenda",
+    "return_price": "Bei ya kurudi",
+    "trip_type": "Aina ya safari",
+    "date": "Tarehe",
+    "estimated_km": "Kilomita zinazokadiriwa",
+    "load": "Mzigo",
+    "estimated_litres": "Lita zinazokadiriwa",
+    "notes": "Maelezo",
+    "filters": {
+      "currentMonth": "Mwezi huu",
+      "active": "Zinazoendelea",
+      "completed": "Zilizokamilika"
+    },
+    "status": {
+      "active": "Inaendelea",
+      "completed": "Imekamilika"
+    },
+    "trip_types": {
+      "go": "Kwenda tu",
+      "return": "Kwenda na kurudi"
+    },
+    "add": {
+      "button": "Safari mpya",
+      "title": "Safari mpya",
+      "subtitle": "Weka taarifa za safari, tarehe ya kuanza, na makadirio ya mafuta kabla ya kuondoka.",
+      "steps": {
+        "details": "Safari",
+        "product": "Mzigo",
+        "driver": "Dereva",
+        "confirm": "Thibitisha"
+      },
+      "step_subtitles": {
+        "details": "Weka njia, jina la safari, na tarehe ya kuanza.",
+        "product": "Weka taarifa za bei ya kwenda, mzigo, na makadirio ya safari.",
+        "driver": "Chagua dereva sahihi pamoja na horse na trailer.",
+        "confirm": "Kagua muhtasari wa safari nzima kabla ya kuiunda."
+      },
+      "step_hints": {
+        "details": "Taarifa hizi zinaeleza safari na mwanzo pamoja na mwisho wake.",
+        "product": "Ongeza mafuta, umbali, na taarifa za biashara za safari ya kwenda.",
+        "driver": "Chagua rekodi ya dereva inayolingana na unit iliyopangwa kwenda safari.",
+      },
+      "select_driver": "Chagua dereva",
+      "select_driver_subtitle": "Chagua dereva, namba ya horse, na namba ya trailer iliyopangwa.",
+      "search_driver_placeholder": "Tafuta dereva, horse, au trailer",
+      "add_driver_screen": "Skrini ya kuongeza dereva",
+      "driver_placeholder": "Bonyeza kuchagua dereva",
+      "journey_name": "Jina la safari",
+      "journey_name_placeholder": "Safari ya usambazaji Dar hadi Dodoma",
+      "from_placeholder": "Mahali pa kuanza",
+      "to_placeholder": "Mahali pa kufika",
+      "price_placeholder": "$1,200",
+      "load_placeholder": "Pallet 18",
+      "litres_placeholder": "240",
+      "km_placeholder": "455",
+      "note_placeholder": "Maelekezo maalum au maelezo ya dispatch",
+      "save": "Unda safari",
+      "next": "Hatua inayofuata",
+      "previous": "Rudi",
+      "confirm": {
+        "title": "Safari iko tayari kuundwa",
+        "subtitle": "Kila kitu kimepangwa vizuri hapa chini ili dispatcher au planner athibitishe safari kwa uhakika.",
+        "empty_journey_name": "Jina la safari halijawekwa",
+        "empty_from": "Mahali pa kuanza halijawekwa",
+        "empty_to": "Mahali pa kufika halijawekwa",
+        "no_driver": "Dereva hajachaguliwa"
+      },
+      "return_later_hint": "Taarifa za kurudi zitaongezwa baadaye kwenye maelezo ya safari baada ya safari ya kwenda kukamilika.",
+      "error_required": "Weka jina la safari, kutoka, kwenda, na bei ya kwenda.",
+      "error_step_details": "Weka jina la safari, kutoka, na kwenda kabla ya kuendelea.",
+      "error_driver": "Chagua dereva wa safari hii.",
+      "error_litres": "Weka makadirio ya idadi ya lita.",
+      "error_km": "Weka makadirio ya umbali kwa km."
+    }
+  },
+  "journey_details": {
+    "shared_title": "Safari ya pamoja",
+    "shared_subtitle": "Safari ya kwenda na mpangilio wa kurudi vinabaki chini ya rekodi moja ya safari.",
+    "tabs": {
+      "overview": "Muhtasari",
+      "expenses": "Matumizi",
+      "fuel": "Mafuta",
+      "return": "Kurudi"
+    },
+    "expenses": {
+      "title": "Matumizi ya safari",
+      "subtitle": "Weka matumizi ya fedha, mafuta, tozo za barabara, na gharama nyingine za safari hii.",
+      "type": "Aina ya matumizi",
+      "type_placeholder": "Mafuta au tozo",
+      "amount": "Kiasi",
+      "amount_placeholder": "$180",
+      "note": "Maelezo",
+      "note_placeholder": "Sababu ya matumizi haya",
+      "default_note": "Hakuna maelezo ya ziada.",
+      "add": "Ongeza matumizi"
+    },
+    "fuel": {
+      "title": "Matumizi ya mafuta",
+      "subtitle": "Fuatilia kila kituo cha kujaza mafuta kwa safari hii na uone jumla ya lita juu.",
+      "total_usage": "Jumla ya matumizi",
+      "stops": "Vituo vya mafuta",
+      "add": "Ongeza matumizi ya mafuta",
+      "modal_title": "Ongeza matumizi ya mafuta",
+      "modal_subtitle": "Rekodi lita zilizotumika, mahali pa kujaza, na maelezo mafupi.",
+      "filled_for": "Yamejazwa kwa",
+      "stages": {
+        "go": "Safari ya kwenda",
+        "return": "Safari ya kurudi"
+      },
+      "litres": "Lita",
+      "litres_placeholder": "120",
+      "place": "Mahali pa kujaza",
+      "place_placeholder": "Kituo cha Morogoro",
+      "description": "Maelezo",
+      "description_placeholder": "Jaza mafuta kabla ya safari ndefu inayofuata",
+      "default_description": "Hakuna maelezo ya ziada ya mafuta.",
+      "save": "Hifadhi entry ya mafuta"
+    },
+    "return": {
+      "title": "Mpangilio wa kurudi",
+      "subtitle": "Panga nini kitarejeshwa ndani ya safari hiyo hiyo baada ya safari ya kwenda kukamilika.",
+      "shared_note": "Kwenda na kurudi vinatumia safari moja. Tumia tab hii kuweka kiasi cha kurudi na maelezo ya ziada ya kurudi.",
+      "amount": "Kiasi cha kurudi",
+      "amount_placeholder": "$900",
+      "note": "Maelezo ya kurudi",
+      "note_placeholder": "Eleza mzigo wa kurudi, sehemu ya kuchukua, au maelezo ya mteja",
+      "submit": "Wasilisha mpangilio wa kurudi",
+      "saved_title": "Mpangilio wa kurudi umehifadhiwa",
+      "empty_note": "Hakuna maelezo ya ziada ya kurudi"
+    }
+  },
+  "driver_add": {
+    "title": "Ongeza dereva",
+    "subtitle": "Unda rekodi ya dereva kwenye skrini yake, si ndani ya modal ya safari.",
+    "info": "Skrini hii iko tayari kwa backend integration ili madereva wapya waongezwe nje ya mtiririko wa safari.",
+    "name": "Jina la dereva",
+    "name_placeholder": "John Mwita",
+    "horse_number": "Namba ya horse",
+    "horse_number_placeholder": "HZ-2401",
+    "trailer_number": "Namba ya trailer",
+    "trailer_number_placeholder": "TRL-8802",
+    "phone": "Namba ya simu",
+    "phone_placeholder": "+255 712 000 000",
+    "save": "Hifadhi na urudi"
+  },
+  "home": {
+    "welcome_back": "Karibu tena,",
+    "online": "Mtandaoni",
+    "offline": "Nje ya mtandao",
+    "on_trip": "Safarini",
+    "status": "Hali",
+    "notifications": "Arifa",
+    "completed": "Zilizokamilika",
+    "on_route": "Njiani",
+    "rating": "Ukadiriaji",
+    "this_week": "Wiki hii",
+    "active_journeys": "Safari Zinazoendelea",
+    "see_all": "Ona zote",
+    "alerts_issues": "Tahadhari na Matatizo",
+    "in_transit": "Njiani",
+    "packed": "Imefungashwa",
+    "delivered": "Imetolewa",
+    "from": "Kutoka",
+    "to": "Kwenda",
+    "eta": "Muda wa Kuwasili",
+    "route_update": "Masasisho ya njia yanahitajika",
+    "route_update_desc": "I-10 W ina msongamano karibu na Toka 44.",
+    "new_delivery": "Utoaji mpya umepewa",
+    "new_delivery_desc": "ORD-567890 imeongezwa kwenye foleni yako.",
+    "min_ago": "dakika zilizopita"
+  },
+  "dashboard": {
+    "driver": {
+      "eyebrow": "Muhtasari wa dereva",
+      "this_month": "Mwezi huu",
+      "current_title": "Safari ya sasa",
+      "current_subtitle": "Muonekano mfupi wa moja kwa moja",
+      "live": "MOJA KWA MOJA",
+      "load": "Mzigo",
+      "vehicle": "Gari",
+      "alerts_title": "Tahadhari na matangazo",
+      "alert_route_title": "Tahadhari ya barabara",
+      "alert_route_desc": "Barabara ya Morogoro ina mwendo wa polepole karibu na Kibaha alasiri hii.",
+      "alert_notice_title": "Tangazo la uendeshaji",
+      "alert_notice_desc": "Dirisha la kwanza la usafirishaji kesho litaanza dakika 30 mapema.",
+      "stats": {
+        "completed": "Safari zilizokamilika",
+        "current": "Safari ya sasa",
+        "hours": "Masaa barabarani"
+      }
+    },
+    "owner": {
+      "eyebrow": "Muhtasari wa mmiliki",
+      "title": "Muhtasari wa safari na magari",
+      "active_title": "Safari zinazoendelea",
+      "route_lead": "Njia inayoongoza",
+      "fleet_usage": "Matumizi ya magari",
+      "on_time": "Utoaji kwa wakati",
+      "notice_title": "Tahadhari na matangazo",
+      "notice_maintenance": "Lori 04 linahitaji huduma ya kawaida baada ya safari ya sasa.",
+      "notice_demand": "Mahitaji ya njia ya Dodoma yanaongezeka kuliko mwezi uliopita.",
+      "stats": {
+        "monthJourneys": "Safari za mwezi huu",
+        "activeJourneys": "Safari zinazoendelea",
+        "driversActive": "Madereva waliopo sasa",
+        "pendingIssues": "Masuala yanayosubiri"
+      }
+    }
+  },
+  "location": {
+    "title": "Ufuatiliaji wa Moja kwa Moja",
+    "live": "MOJA KWA MOJA",
+    "in_transit": "Njiani",
+    "order_id": "Nambari ya Agizo",
+    "from": "Kutoka",
+    "to": "Kwenda",
+    "placed_by": "Imetumwa na",
+    "estimated": "Inakadiriwa",
+    "delivery_partner": "Mshirika wa Utoaji",
+    "open_navigation": "Fungua Urambazaji",
+    "journey_timeline": "Ratiba ya Safari",
+    "now": "Sasa",
+    "warehouse": "Ghala A",
+    "checkpoint": "Kituo — Barstow, CA",
+    "arizona": "Njiani — Mpaka wa Arizona",
+    "current": "Sasa — Karibu na Tucson, AZ",
+    "destination": "Kituo cha Usambazaji, Dallas, TX"
+  },
+  "messages": {
+    "title": "Ujumbe",
+    "search_placeholder": "Tafuta ujumbe...",
+    "quick_actions": "VITENDO VYA HARAKA",
+    "recent_chats": "MAZUNGUMZO YA HIVI KARIBUNI",
+    "report_issue": "Ripoti Tatizo",
+    "call_dispatch": "Piga Simu Usimamizi",
+    "documents": "Nyaraka",
+    "assign_trip": "Gawa Safari",
+    "no_conversations": "Hakuna mazungumzo yaliyopatikana"
+  },
+  "profile": {
+    "title": "Wasifu",
+    "edit_profile": "Hariri Wasifu",
+    "my_vehicle": "Gari Langu",
+    "license_docs": "Leseni na Nyaraka",
+    "preferences": "Mapendeleo",
+    "dark_mode": "Hali ya Giza",
+    "light_mode": "Hali ya Mwanga",
+    "notifications": "Arifa",
+    "privacy": "Faragha",
+    "support": "Msaada",
+    "help_support": "Msaada na Usaidizi",
+    "about": "Kuhusu JZA Dereva",
+    "session": "Kipindi",
+    "sign_out": "Toka",
+    "account": "Akaunti",
+    "deliveries": "Utoaji",
+    "vehicle": "Gari",
+    "version": "JZA Dereva · Toleo 1.0.0",
+    "language": "Lugha"
+  }
+}

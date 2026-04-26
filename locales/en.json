@@ -1,0 +1,342 @@
+{
+  "language": {
+    "select_title": "Choose Your Language",
+    "select_subtitle": "Select your preferred language to continue",
+    "english": "English",
+    "swahili": "Swahili",
+    "continue": "Continue",
+    "change": "Change Language"
+  },
+  "welcome": {
+    "badge": "JZA Driver",
+    "feature_tracking": "Real-time tracking",
+    "feature_deliveries": "Smart deliveries",
+    "feature_secure": "Safe & secure",
+    "headline": "Smart Shipping\nMade Simple",
+    "subtitle": "Stay updated every step of the way with live shipment tracking and real-time delivery management.",
+    "get_started": "Get Started",
+    "footer": "Driver portal · Secure login required"
+  },
+  "login": {
+    "title": "Driver Login",
+    "subtitle": "Sign in to access your dashboard",
+    "username_placeholder": "Username",
+    "password_placeholder": "Password",
+    "forgot_password": "Forgot password?",
+    "sign_in": "Sign In",
+    "secure_portal": "secure portal",
+    "help_text": "Having trouble? Contact",
+    "dispatch_support": "dispatch support",
+    "error_empty": "Please enter your username and password.",
+    "error_invalid": "Invalid credentials. Please try again."
+  },
+  "tabs": {
+    "home": "Home",
+    "menu": "Menu",
+    "location": "Location",
+    "messages": "Messages",
+    "profile": "Profile"
+  },
+  "menu": {
+    "title": "Menu",
+    "subtitle": "Quick access to the driver tools you use most.",
+    "driver_tools": "Driver tools",
+    "quick_access": "Quick access",
+    "quick_access_subtitle": "Open live tools now and keep the rest ready as you add more backend features.",
+    "coming_soon": "Soon",
+    "items": {
+      "journeys": {
+        "title": "Journeys",
+        "description": "See assigned trips and daily route activity."
+      },
+      "expenses": {
+        "title": "Expenses",
+        "description": "Track fuel, tolls, and delivery-related costs."
+      },
+      "liveLocation": {
+        "title": "Live location",
+        "description": "Open the current tracking map and route status."
+      },
+      "burden": {
+        "title": "Burden",
+        "description": "Track company burdens, deductions, or driver liabilities."
+      },
+      "documents": {
+        "title": "Documents",
+        "description": "Keep delivery notes, receipts, and papers in one place."
+      },
+      "safety": {
+        "title": "Safety",
+        "description": "Access alerts, checklists, and roadside support steps."
+      }
+    }
+  },
+  "journeys": {
+    "title": "Journeys",
+    "subtitle": "Current month journeys with active work shown first and highlighted.",
+    "driver": "Driver",
+    "horse_number": "Horse number",
+    "trailer_number": "Trailer number",
+    "from": "From",
+    "to": "To",
+    "price": "Go price",
+    "return_price": "Return price",
+    "trip_type": "Trip type",
+    "date": "Date",
+    "estimated_km": "Estimated km",
+    "load": "Load",
+    "estimated_litres": "Estimated litres",
+    "notes": "Details",
+    "filters": {
+      "currentMonth": "Current month",
+      "active": "Active only",
+      "completed": "Completed"
+    },
+    "status": {
+      "active": "Active",
+      "completed": "Completed"
+    },
+    "trip_types": {
+      "go": "Go only",
+      "return": "Go and return"
+    },
+    "add": {
+      "button": "New Journey",
+      "title": "New journey",
+      "subtitle": "Enter the trip details, start date, and estimated fuel before dispatch.",
+      "steps": {
+        "details": "Journey",
+        "product": "Product",
+        "driver": "Driver",
+        "confirm": "Confirm"
+      },
+      "step_subtitles": {
+        "details": "Set the route, journey name, and start date.",
+        "product": "Capture the go-trip commercial and load details.",
+        "driver": "Assign the correct driver, horse, and trailer.",
+        "confirm": "Review the full journey summary before creating it."
+      },
+      "step_hints": {
+        "details": "These details identify the trip and where it starts and ends.",
+        "product": "Add the fuel, distance, and commercial details for the go trip.",
+        "driver": "Choose the driver record that matches this dispatched unit."
+      },
+      "select_driver": "Select driver",
+      "select_driver_subtitle": "Choose the assigned driver, horse number, and trailer number.",
+      "search_driver_placeholder": "Search driver, horse, or trailer",
+      "add_driver_screen": "Add driver screen",
+      "driver_placeholder": "Tap to choose a driver",
+      "journey_name": "Journey name",
+      "journey_name_placeholder": "Dar to Dodoma supply run",
+      "from_placeholder": "Start location",
+      "to_placeholder": "Destination",
+      "price_placeholder": "$1,200",
+      "load_placeholder": "18 pallets",
+      "litres_placeholder": "240",
+      "km_placeholder": "455",
+      "note_placeholder": "Special instructions or dispatch notes",
+      "save": "Create journey",
+      "next": "Next step",
+      "previous": "Back",
+      "confirm": {
+        "title": "Ready to create this journey",
+        "subtitle": "Everything is grouped clearly below so the dispatcher or planner can confirm the trip with confidence.",
+        "empty_journey_name": "Journey name not set",
+        "empty_from": "Start not set",
+        "empty_to": "Destination not set",
+        "no_driver": "Driver not selected"
+      },
+      "return_later_hint": "Return trip details are added later from the journey details after the go trip is completed.",
+      "error_required": "Enter the journey name, from, to, and go price.",
+      "error_step_details": "Enter the journey name, from, and to before continuing.",
+      "error_driver": "Select the driver for this journey.",
+      "error_litres": "Enter the estimated number of litres.",
+      "error_km": "Enter the estimated distance in km."
+    }
+  },
+  "journey_details": {
+    "shared_title": "Shared journey",
+    "shared_subtitle": "The go trip and return configuration stay under the same journey record.",
+    "tabs": {
+      "overview": "Overview",
+      "expenses": "Expenses",
+      "fuel": "Fuel",
+      "return": "Return"
+    },
+    "expenses": {
+      "title": "Journey expenses",
+      "subtitle": "Capture cash use, fuel, tolls, and other operating costs on this journey.",
+      "type": "Expense type",
+      "type_placeholder": "Fuel or toll",
+      "amount": "Amount",
+      "amount_placeholder": "$180",
+      "note": "Details",
+      "note_placeholder": "Reason for this expense",
+      "default_note": "No extra note added.",
+      "add": "Add expense"
+    },
+    "fuel": {
+      "title": "Fuel usage",
+      "subtitle": "Track every fueling stop for this journey and keep the running litres summary at the top.",
+      "total_usage": "Total usage",
+      "stops": "Fuel stops",
+      "add": "Add fuel usage",
+      "modal_title": "Add fuel usage",
+      "modal_subtitle": "Record the litres used, place filled, and a short description.",
+      "filled_for": "Filled for",
+      "stages": {
+        "go": "Go trip",
+        "return": "Return trip"
+      },
+      "litres": "Litres",
+      "litres_placeholder": "120",
+      "place": "Place filled",
+      "place_placeholder": "Morogoro Station",
+      "description": "Description",
+      "description_placeholder": "Refuel before the next long stretch",
+      "default_description": "No extra fuel note added.",
+      "save": "Save fuel entry"
+    },
+    "return": {
+      "title": "Return configuration",
+      "subtitle": "Configure what should come back on the same shared journey after the go trip is finished.",
+      "shared_note": "Go and return share the same journey. Use this tab to set the return amount and extra return notes.",
+      "amount": "Amount to return",
+      "amount_placeholder": "$900",
+      "note": "Return details",
+      "note_placeholder": "Describe the return load, pickup point, or client note",
+      "submit": "Submit return config",
+      "saved_title": "Return config saved",
+      "empty_note": "No extra return details"
+    }
+  },
+  "driver_add": {
+    "title": "Add driver",
+    "subtitle": "Create a driver record on a dedicated screen, not inside the journey modal.",
+    "info": "This screen is ready for backend integration so new drivers can be added outside the journey flow.",
+    "name": "Driver name",
+    "name_placeholder": "John Mwita",
+    "horse_number": "Horse number",
+    "horse_number_placeholder": "HZ-2401",
+    "trailer_number": "Trailer number",
+    "trailer_number_placeholder": "TRL-8802",
+    "phone": "Phone number",
+    "phone_placeholder": "+255 712 000 000",
+    "save": "Save and go back"
+  },
+  "home": {
+    "welcome_back": "Welcome back,",
+    "online": "Online",
+    "offline": "Offline",
+    "on_trip": "On Trip",
+    "status": "Status",
+    "notifications": "Notifications",
+    "completed": "Completed",
+    "on_route": "On Route",
+    "rating": "Rating",
+    "this_week": "This week",
+    "active_journeys": "Active Journeys",
+    "see_all": "See all",
+    "alerts_issues": "Alerts & Issues",
+    "in_transit": "In Transit",
+    "packed": "Packed",
+    "delivered": "Delivered",
+    "from": "From",
+    "to": "To",
+    "eta": "ETA",
+    "route_update": "Route update required",
+    "route_update_desc": "I-10 W has heavy congestion near Exit 44.",
+    "new_delivery": "New delivery assigned",
+    "new_delivery_desc": "ORD-567890 has been added to your queue.",
+    "min_ago": "min ago"
+  },
+  "dashboard": {
+    "driver": {
+      "eyebrow": "Driver overview",
+      "this_month": "This month",
+      "current_title": "Current journey",
+      "current_subtitle": "Simple live snapshot",
+      "live": "LIVE",
+      "load": "Load",
+      "vehicle": "Vehicle",
+      "alerts_title": "Tahadhari na matangazo",
+      "alert_route_title": "Traffic advisory",
+      "alert_route_desc": "Morogoro Road is slower than usual near Kibaha this afternoon.",
+      "alert_notice_title": "Operations notice",
+      "alert_notice_desc": "Tomorrow's first dispatch window starts 30 minutes earlier.",
+      "stats": {
+        "completed": "Completed journeys",
+        "current": "Current journey",
+        "hours": "Hours on road"
+      }
+    },
+    "owner": {
+      "eyebrow": "Owner overview",
+      "title": "Fleet and journey summary",
+      "active_title": "Active journeys",
+      "route_lead": "Lead route",
+      "fleet_usage": "Fleet usage",
+      "on_time": "On-time delivery",
+      "notice_title": "Tahadhari na matangazo",
+      "notice_maintenance": "Truck 04 is due for scheduled maintenance after the current route.",
+      "notice_demand": "Dodoma corridor demand is trending higher than last month.",
+      "stats": {
+        "monthJourneys": "Journeys this month",
+        "activeJourneys": "Active journeys",
+        "driversActive": "Drivers active now",
+        "pendingIssues": "Pending issues"
+      }
+    }
+  },
+  "location": {
+    "title": "Live Tracking",
+    "live": "LIVE",
+    "in_transit": "In Transit",
+    "order_id": "Order ID",
+    "from": "From",
+    "to": "To",
+    "placed_by": "Placed by",
+    "estimated": "Estimated",
+    "delivery_partner": "Delivery Partner",
+    "open_navigation": "Open Navigation",
+    "journey_timeline": "Journey Timeline",
+    "now": "Now",
+    "warehouse": "Warehouse A",
+    "checkpoint": "Checkpoint — Barstow, CA",
+    "arizona": "In Transit — Arizona State Line",
+    "current": "Current — Near Tucson, AZ",
+    "destination": "Central Logistics Hub, Dallas, TX"
+  },
+  "messages": {
+    "title": "Messages",
+    "search_placeholder": "Search messages...",
+    "quick_actions": "QUICK ACTIONS",
+    "recent_chats": "RECENT CHATS",
+    "report_issue": "Report Issue",
+    "call_dispatch": "Call Dispatch",
+    "documents": "Documents",
+    "assign_trip": "Assign Trip",
+    "no_conversations": "No conversations found"
+  },
+  "profile": {
+    "title": "Profile",
+    "edit_profile": "Edit Profile",
+    "my_vehicle": "My Vehicle",
+    "license_docs": "License & Docs",
+    "preferences": "Preferences",
+    "dark_mode": "Dark Mode",
+    "light_mode": "Light Mode",
+    "notifications": "Notifications",
+    "privacy": "Privacy",
+    "support": "Support",
+    "help_support": "Help & Support",
+    "about": "About JZA Driver",
+    "session": "Session",
+    "sign_out": "Sign Out",
+    "account": "Account",
+    "deliveries": "Deliveries",
+    "vehicle": "Vehicle",
+    "version": "JZA Driver · Version 1.0.0",
+    "language": "Language"
+  }
+}
