@@ -1,16 +1,24 @@
-import { Image } from "expo-image";
+import { resolveUrl } from "@/api/config";
+import AuthImage from "@/components/AuthImage";
 import { useRouter } from "expo-router";
 import {
   Bell,
+  BriefcaseBusiness,
+  Calendar,
   ChevronRight,
+  CreditCard,
   Edit3,
+  Fingerprint,
   Globe,
   HelpCircle,
   Info,
   LogOut,
+  Mail,
   Moon,
   Package,
+  Phone,
   Shield,
+  StickyNote,
   Star,
   Sun,
   Truck,
@@ -43,7 +51,7 @@ type MenuItem = {
 
 export default function ProfileScreen() {
   const { colors, isDark, toggleTheme } = useTheme();
-  const { driver, logout } = useAuth();
+  const { driver, user, logout } = useAuth();
   const { t } = useI18n();
   const router = useRouter();
   const c = colors;
@@ -137,9 +145,9 @@ export default function ProfileScreen() {
     },
   ];
 
-  const handleMenuTap = (id: string) => {
+  const handleMenuTap = async (id: string) => {
     if (id === "logout") {
-      logout();
+      await logout();
       router.replace("/");
     } else if (id === "language") {
       router.push("/language");
@@ -179,7 +187,7 @@ export default function ProfileScreen() {
 
           <View style={styles.driverInfo}>
             {driver?.avatar ? (
-              <Image
+              <AuthImage
                 source={{ uri: driver.avatar }}
                 style={styles.driverAvatar}
                 contentFit="cover"
@@ -289,7 +297,71 @@ export default function ProfileScreen() {
                 </Text>
             </View>
           </View>
+
+          {/* Company row */}
+          {user?.companyName ? (
+            <View style={[styles.companyRow, { borderTopColor: c.border }]}>
+              {user.companyLogoUrl ? (
+                <AuthImage
+                  source={{ uri: resolveUrl(user.companyLogoUrl) }}
+                  style={styles.companyLogo}
+                  contentFit="contain"
+                />
+              ) : (
+                <View style={[styles.companyLogoFallback, { backgroundColor: c.primary + "20" }]}>
+                  <BriefcaseBusiness size={12} color={c.primary} strokeWidth={2} />
+                </View>
+              )}
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.companyLabel, { color: c.textMuted }]}>Company</Text>
+                <Text style={[styles.companyValue, { color: c.textPrimary }]} numberOfLines={1}>
+                  {user.companyName}
+                </Text>
+              </View>
+            </View>
+          ) : null}
         </View>
+
+        {/* ── Driver: Personal & Documents ───────────────────────────── */}
+        {user?.userType === "DRIVER" && (
+          <InfoCard title="Personal & Documents" c={c} isDark={isDark}>
+            <InfoRow icon={Phone}       accent="#22C55E" label="Phone"       value={user.phoneNumber} c={c} isDark={isDark} />
+            <InfoRow icon={Mail}        accent="#3B82F6" label="Email"       value={user.email} c={c} isDark={isDark} />
+            {user.driverDetails && (
+              <>
+                <InfoRow icon={CreditCard}  accent="#F97316" label="License No." value={user.driverDetails.licenseNumber} c={c} isDark={isDark} />
+                <InfoRow icon={Fingerprint} accent="#8B5CF6" label="National ID"  value={user.driverDetails.nationalId}    c={c} isDark={isDark} />
+                {user.driverDetails.notes ? (
+                  <InfoRow icon={StickyNote} accent="#F59E0B" label="Notes" value={user.driverDetails.notes} c={c} isDark={isDark} last />
+                ) : null}
+              </>
+            )}
+          </InfoCard>
+        )}
+
+        {/* ── Driver: Current Assignment ──────────────────────────────── */}
+        {user?.userType === "DRIVER" && user.currentDriverAssignment && (() => {
+          const asgn    = user.currentDriverAssignment;
+          const vehicle = asgn.vehicle;
+          const horse   = vehicle.horse;
+          const trailer = vehicle.trailer;
+          const started = new Date(asgn.startAt).toLocaleDateString("en-GB", {
+            day: "2-digit", month: "short", year: "numeric",
+          });
+          return (
+            <InfoCard title="Current Assignment" accent="#F97316" c={c} isDark={isDark}>
+              <InfoRow icon={Calendar}  accent="#F97316" label="Started"       value={started}                            c={c} isDark={isDark} />
+              <InfoRow icon={Truck}     accent="#3B82F6" label="Vehicle"       value={`${vehicle.model} · ${vehicle.code}`} c={c} isDark={isDark} />
+              <InfoRow icon={Truck}     accent="#0EA5E9" label="Type"          value={vehicle.type}                       c={c} isDark={isDark} />
+              {horse && (
+                <InfoRow icon={Truck}   accent="#22C55E" label="Horse"         value={`${horse.plateNumber ?? "—"} · ${horse.model}`} c={c} isDark={isDark} />
+              )}
+              {trailer && (
+                <InfoRow icon={Package} accent="#A855F7" label="Trailer"       value={`${trailer.plateNumber ?? "—"} · ${trailer.model}`} c={c} isDark={isDark} last />
+              )}
+            </InfoCard>
+          );
+        })()}
 
         {/* Menu sections */}
         {menuSections.map((section) => (
@@ -386,6 +458,101 @@ export default function ProfileScreen() {
     </SafeAreaView>
   );
 }
+
+// ─── Reusable info components ─────────────────────────────────────────────────
+
+type InfoColors = ReturnType<typeof useTheme>["colors"];
+
+function InfoCard({
+  title,
+  accent,
+  c,
+  isDark,
+  children,
+}: {
+  title: string;
+  accent?: string;
+  c: InfoColors;
+  isDark: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={infoStyles.section}>
+      <Text style={[infoStyles.sectionTitle, { color: c.textMuted }]}>
+        {title.toUpperCase()}
+      </Text>
+      <View style={[infoStyles.card, { backgroundColor: isDark ? c.surface : "#FFFFFF", borderColor: c.border }]}>
+        {children}
+      </View>
+    </View>
+  );
+}
+
+function InfoRow({
+  icon: Icon,
+  accent,
+  label,
+  value,
+  c,
+  isDark,
+  last,
+}: {
+  icon: React.ElementType;
+  accent: string;
+  label: string;
+  value: string | null | undefined;
+  c: InfoColors;
+  isDark: boolean;
+  last?: boolean;
+}) {
+  if (!value) return null;
+  return (
+    <>
+      <View style={infoStyles.row}>
+        <View style={[infoStyles.iconBox, { backgroundColor: accent + "18" }]}>
+          <Icon size={15} color={accent} strokeWidth={2} />
+        </View>
+        <View style={infoStyles.rowTexts}>
+          <Text style={[infoStyles.label, { color: c.textMuted }]}>{label}</Text>
+          <Text style={[infoStyles.value, { color: c.textPrimary }]}>{value}</Text>
+        </View>
+      </View>
+      {!last && <View style={[infoStyles.divider, { backgroundColor: c.border }]} />}
+    </>
+  );
+}
+
+const infoStyles = StyleSheet.create({
+  section: { paddingHorizontal: 20, marginBottom: 16 },
+  sectionTitle: {
+    fontSize: 10,
+    fontFamily: "SpaceGrotesk-SemiBold",
+    letterSpacing: 1,
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  card: { borderRadius: 18, borderWidth: 1, overflow: "hidden" },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  iconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowTexts: { flex: 1 },
+  label: { fontSize: 11, fontFamily: "SpaceGrotesk-Regular", marginBottom: 1 },
+  value: { fontSize: 14, fontFamily: "SpaceGrotesk-Medium" },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: 62, marginRight: 16 },
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
@@ -502,6 +669,24 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: "SpaceGrotesk-Regular",
   },
+  companyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+  },
+  companyLogo: { width: 32, height: 32, borderRadius: 6 },
+  companyLogoFallback: {
+    width: 32,
+    height: 32,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  companyLabel: { fontSize: 10, fontFamily: "SpaceGrotesk-Regular", marginBottom: 1 },
+  companyValue: { fontSize: 13, fontFamily: "SpaceGrotesk-SemiBold" },
   statDivider: {
     width: 1,
     height: 32,

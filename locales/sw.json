@@ -32,15 +32,19 @@
   },
   "tabs": {
     "home": "Nyumbani",
+    "dashboard": "Dashibodi",
     "menu": "Menyu",
     "location": "Mahali",
+    "fleet_map": "Ramani",
     "messages": "Ujumbe",
     "profile": "Wasifu"
   },
   "menu": {
     "title": "Menyu",
     "subtitle": "Ufikiaji wa haraka kwa zana za dereva unazotumia mara nyingi.",
+    "boss_subtitle": "Ufikiaji wa haraka kwa zana za usimamizi wa fleet.",
     "driver_tools": "Zana za dereva",
+    "boss_tools": "Zana za fleet",
     "quick_access": "Ufikiaji wa haraka",
     "quick_access_subtitle": "Fungua zana za moja kwa moja sasa na uache nyingine tayari unapoongeza huduma za backend baadaye.",
     "coming_soon": "Inakuja",
@@ -54,7 +58,7 @@
         "description": "Fuatilia mafuta, tozo za barabara, na gharama za utoaji."
       },
       "liveLocation": {
-        "title": "Mahali pa moja kwa moja",
+        "title": "Mahali pa Sasa",
         "description": "Fungua ramani ya ufuatiliaji wa sasa na hali ya njia."
       },
       "burden": {
@@ -68,6 +72,40 @@
       "safety": {
         "title": "Usalama",
         "description": "Pata tahadhari, orodha za ukaguzi, na hatua za msaada wa barabarani."
+      }
+    },
+    "boss_items": {
+      "fleetMap": {
+        "title": "Ramani ya Fleet",
+        "description": "Ona madereva wote wanaofanya kazi kwenye ramani ya moja kwa moja."
+      },
+      "allJourneys": {
+        "title": "Safari",
+        "description": "Angalia safari zote za kampuni, chuja kwa hali au dereva."
+      },
+      "drivers": {
+        "title": "Madereva",
+        "description": "Simamia wasifu wa madereva, ugawaji na hali yao."
+      },
+      "vehicles": {
+        "title": "Magari",
+        "description": "Simamia magari ya kikosi — kawaida na ya farasi-trela."
+      },
+      "vehicleParts": {
+        "title": "Sehemu za Gari",
+        "description": "Simamia farasi na trela — ongeza, washa au zima sehemu."
+      },
+      "reports": {
+        "title": "Ripoti",
+        "description": "Muhtasari wa kila mwezi, matumizi ya mafuta na takwimu za utendaji."
+      },
+      "finance": {
+        "title": "Fedha",
+        "description": "Fuatilia gharama, ankara na muhtasari wa gharama za fleet."
+      },
+      "settings": {
+        "title": "Mipangilio",
+        "description": "Usanidi wa kampuni, arifa na mapendeleo."
       }
     }
   },

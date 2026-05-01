@@ -32,15 +32,19 @@
   },
   "tabs": {
     "home": "Home",
+    "dashboard": "Dashboard",
     "menu": "Menu",
     "location": "Location",
+    "fleet_map": "Fleet Map",
     "messages": "Messages",
     "profile": "Profile"
   },
   "menu": {
     "title": "Menu",
     "subtitle": "Quick access to the driver tools you use most.",
+    "boss_subtitle": "Quick access to fleet management tools.",
     "driver_tools": "Driver tools",
+    "boss_tools": "Fleet tools",
     "quick_access": "Quick access",
     "quick_access_subtitle": "Open live tools now and keep the rest ready as you add more backend features.",
     "coming_soon": "Soon",
@@ -54,7 +58,7 @@
         "description": "Track fuel, tolls, and delivery-related costs."
       },
       "liveLocation": {
-        "title": "Live location",
+        "title": "Live Location",
         "description": "Open the current tracking map and route status."
       },
       "burden": {
@@ -68,6 +72,40 @@
       "safety": {
         "title": "Safety",
         "description": "Access alerts, checklists, and roadside support steps."
+      }
+    },
+    "boss_items": {
+      "fleetMap": {
+        "title": "Fleet Map",
+        "description": "See all active drivers on the live map in real time."
+      },
+      "allJourneys": {
+        "title": "Journeys",
+        "description": "Browse all company journeys, filter by status or driver."
+      },
+      "drivers": {
+        "title": "Drivers",
+        "description": "Manage driver profiles, assignments and status."
+      },
+      "vehicles": {
+        "title": "Vehicles",
+        "description": "Manage fleet vehicles — normal units and heavy horse-trailer compositions."
+      },
+      "vehicleParts": {
+        "title": "Vehicle Parts",
+        "description": "Manage horses and trailers — add, activate or deactivate parts."
+      },
+      "reports": {
+        "title": "Reports",
+        "description": "Monthly summaries, fuel usage and performance stats."
+      },
+      "finance": {
+        "title": "Finance",
+        "description": "Track expenses, invoices and fleet cost overview."
+      },
+      "settings": {
+        "title": "Settings",
+        "description": "Company configuration, notifications and preferences."
       }
     }
   },

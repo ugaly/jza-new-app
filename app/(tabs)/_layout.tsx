@@ -1,8 +1,10 @@
+import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { useTheme } from "@/context/ThemeContext";
 import { Tabs } from "expo-router";
-import { Home, MapPin, Menu, User } from "lucide-react-native";
+import { LayoutDashboard, Home, Map, MapPin, Menu, User } from "lucide-react-native";
 import { Platform, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type TabIconProps = {
   color: string;
@@ -30,6 +32,17 @@ function TabIcon({ color, focused, icon: Icon }: TabIconProps) {
 export default function TabsLayout() {
   const { colors, isDark } = useTheme();
   const { t } = useI18n();
+  const { isOwner } = useAuth();
+  const insets = useSafeAreaInsets();
+
+  const bottomInset = insets.bottom;
+  const TAB_BASE_HEIGHT = Platform.OS === "ios" ? 60 : 56;
+  const tabBarHeight = TAB_BASE_HEIGHT + bottomInset;
+
+  // null  → hidden from tab bar
+  // undefined → visible (default)
+  const driverOnly = isOwner ? null : undefined;
+  const bossOnly   = isOwner ? undefined : null;
 
   return (
     <Tabs
@@ -39,8 +52,8 @@ export default function TabsLayout() {
           backgroundColor: isDark ? colors.surface : "#FFFFFF",
           borderTopColor: colors.border,
           borderTopWidth: 1,
-          height: Platform.OS === "ios" ? 84 : 64,
-          paddingBottom: Platform.OS === "ios" ? 24 : 8,
+          height: tabBarHeight,
+          paddingBottom: bottomInset + (Platform.OS === "ios" ? 4 : 6),
           paddingTop: 8,
           shadowColor: "#000",
           shadowOffset: { width: 0, height: -4 },
@@ -58,15 +71,31 @@ export default function TabsLayout() {
         tabBarHideOnKeyboard: true,
       }}
     >
+      {/* ── DRIVER: Home ─────────────────────────────────────────────────── */}
       <Tabs.Screen
         name="index"
         options={{
+          href: driverOnly,
           title: t("tabs.home"),
           tabBarIcon: ({ color, focused }) => (
             <TabIcon color={color} focused={focused} icon={Home} />
           ),
         }}
       />
+
+      {/* ── BOSS: Dashboard ──────────────────────────────────────────────── */}
+      <Tabs.Screen
+        name="boss"
+        options={{
+          href: bossOnly,
+          title: t("tabs.dashboard"),
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon color={color} focused={focused} icon={LayoutDashboard} />
+          ),
+        }}
+      />
+
+      {/* ── SHARED: Menu ─────────────────────────────────────────────────── */}
       <Tabs.Screen
         name="menu"
         options={{
@@ -76,35 +105,32 @@ export default function TabsLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="home"
-        options={{ href: null }}
-      />
-      <Tabs.Screen
-        name="boss"
-        options={{ href: null }}
-      />
-      <Tabs.Screen
-        name="messages"
-        options={{ href: null }}
-      />
-      <Tabs.Screen
-        name="journeys"
-        options={{ href: null }}
-      />
-      <Tabs.Screen
-        name="journey-details"
-        options={{ href: null }}
-      />
+
+      {/* ── DRIVER: Location ─────────────────────────────────────────────── */}
       <Tabs.Screen
         name="location"
         options={{
+          href: driverOnly,
           title: t("tabs.location"),
           tabBarIcon: ({ color, focused }) => (
             <TabIcon color={color} focused={focused} icon={MapPin} />
           ),
         }}
       />
+
+      {/* ── BOSS: Fleet Map ──────────────────────────────────────────────── */}
+      <Tabs.Screen
+        name="boss-location"
+        options={{
+          href: bossOnly,
+          title: t("tabs.fleet_map"),
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon color={color} focused={focused} icon={Map} />
+          ),
+        }}
+      />
+
+      {/* ── SHARED: Profile ──────────────────────────────────────────────── */}
       <Tabs.Screen
         name="profile"
         options={{
@@ -114,6 +140,13 @@ export default function TabsLayout() {
           ),
         }}
       />
+
+      {/* ── Hidden routes (accessible programmatically, not in tab bar) ─── */}
+      <Tabs.Screen name="home"           options={{ href: null }} />
+      <Tabs.Screen name="messages"       options={{ href: null }} />
+      <Tabs.Screen name="journeys"       options={{ href: null }} />
+      <Tabs.Screen name="journey-details" options={{ href: null }} />
+      <Tabs.Screen name="driver-profile" options={{ href: null }} />
     </Tabs>
   );
 }

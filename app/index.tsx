@@ -1,3 +1,4 @@
+import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -5,6 +6,7 @@ import { Redirect, useRouter } from "expo-router";
 import { ArrowRight, Package, Shield, Zap } from "lucide-react-native";
 import { useEffect, useRef } from "react";
 import {
+  ActivityIndicator,
   Animated,
   Dimensions,
   StyleSheet,
@@ -22,6 +24,21 @@ const HERO_IMAGE =
 export default function WelcomeScreen() {
   const router = useRouter();
   const { isLocaleSelected, t } = useI18n();
+  const { isAuthenticated, isInitializing } = useAuth();
+
+  // While restoring session from SecureStore, show nothing (splash is still visible)
+  if (isInitializing) {
+    return (
+      <View style={{ flex: 1, backgroundColor: "#0D0F1A", alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color="#F97316" size="large" />
+      </View>
+    );
+  }
+
+  // Skip welcome + login if already authenticated
+  if (isAuthenticated) {
+    return <Redirect href="/(tabs)" />;
+  }
 
   if (!isLocaleSelected) {
     return <Redirect href="/language" />;

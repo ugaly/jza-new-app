@@ -1,24 +1,20 @@
+import { resolveUrl } from "@/api/config";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { useTheme } from "@/context/ThemeContext";
-import { Image } from "expo-image";
+import AuthImage from "@/components/AuthImage";
+import * as Location from "expo-location";
+import { Redirect } from "expo-router";
 import {
   AlertTriangle,
   CalendarRange,
-  CheckCircle2,
-  Gauge,
   MapPin,
-  Navigation,
-  Truck,
+  Route,
+  Truck
 } from "lucide-react-native";
+import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-const DRIVER_MONTH_STATS = [
-  { key: "completed", value: "26", icon: CheckCircle2, color: "#22C55E" },
-  { key: "current", value: "1", icon: Navigation, color: "#F97316" },
-  { key: "hours", value: "84h", icon: Gauge, color: "#3B82F6" },
-];
 
 const DRIVER_ALERTS = [
   {
@@ -36,10 +32,74 @@ const DRIVER_ALERTS = [
 ];
 
 export default function DriverDashboardScreen() {
-  const { driver } = useAuth();
+  const { driver, user, isOwner } = useAuth();
+
+  // Bosses should never see the driver dashboard — send them home
+  if (isOwner) return <Redirect href="/(tabs)/boss" />;
   const { t } = useI18n();
   const { colors } = useTheme();
   const c = colors;
+
+  const [locationLabel, setLocationLabel] = useState("Locating…");
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        if (mounted) setLocationLabel("Permission denied");
+        return;
+      }
+      const loc = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      if (!mounted) return;
+
+      // Show raw coords immediately so the card is never empty
+      const lat = loc.coords.latitude.toFixed(4);
+      const lng = loc.coords.longitude.toFixed(4);
+      setLocationLabel(`${lat}, ${lng}`);
+
+      // Attempt reverse geocode — suppress errors (rate limit, network, etc.)
+      try {
+        const [geo] = await Location.reverseGeocodeAsync({
+          latitude: loc.coords.latitude,
+          longitude: loc.coords.longitude,
+        });
+        if (geo && mounted) {
+          const label = [geo.city ?? geo.district ?? geo.region, geo.country]
+            .filter(Boolean)
+            .join(", ");
+          if (label) setLocationLabel(label);
+        }
+      } catch {
+        // Keep coordinate fallback already set above
+      }
+    })();
+    return () => { mounted = false; };
+  }, []);
+
+  const now = new Date();
+  const monthName = now.toLocaleString("default", { month: "long" });
+
+  const DRIVER_STAT_CARDS = [
+    {
+      key: "journey",
+      value: "26",
+      label: "Journey",
+      sublabel: monthName,
+      icon: Route,
+      color: "#F97316",
+    },
+    {
+      key: "location",
+      value: locationLabel,
+      label: "Current Location",
+      sublabel: "Live",
+      icon: MapPin,
+      color: "#3B82F6",
+    },
+  ];
 
   const initials = driver?.name
     ?.split(" ")
@@ -53,16 +113,16 @@ export default function DriverDashboardScreen() {
         <View style={styles.headerRow}>
           <View style={styles.profileRow}>
             {driver?.avatar ? (
-              <Image source={{ uri: driver.avatar }} style={styles.avatar} contentFit="cover" />
+              <AuthImage source={{ uri: driver.avatar }} style={styles.avatar} contentFit="cover" />
             ) : (
               <View style={[styles.avatarFallback, { backgroundColor: c.primary }]}>
                 <Text style={styles.avatarText}>{initials}</Text>
               </View>
             )}
             <View style={styles.profileCopy}>
-              <Text style={[styles.eyebrow, { color: c.textMuted }]}>
+              {/* <Text style={[styles.eyebrow, { color: c.textMuted }]}>
                 {t("dashboard.driver.eyebrow")}
-              </Text>
+              </Text> */}
               <Text style={[styles.profileName, { color: c.textPrimary }]}>
                 {driver?.name ?? "Driver"}
               </Text>
@@ -72,6 +132,22 @@ export default function DriverDashboardScreen() {
                   {driver?.licensePlate ?? "-"}
                 </Text>
               </View>
+
+              {/* Company chip */}
+              {/* {user?.companyName ? (
+                <View style={[styles.companyChip, { backgroundColor: c.surface, borderColor: c.border }]}>
+                  {user.companyLogoUrl ? (
+                    <Image
+                      source={{ uri: resolveUrl(user.companyLogoUrl) }}
+                      style={styles.companyLogo}
+                      contentFit="contain"
+                    />
+                  ) : null}
+                  <Text style={[styles.companyName, { color: c.textMuted }]} numberOfLines={1}>
+                    {user.companyName}
+                  </Text>
+                </View>
+              ) : null} */}
             </View>
           </View>
 
@@ -84,13 +160,16 @@ export default function DriverDashboardScreen() {
         </View>
 
         <View style={styles.statGrid}>
-          {DRIVER_MONTH_STATS.map(({ key, value, icon: Icon, color }) => (
+          {DRIVER_STAT_CARDS.map(({ key, value, label, sublabel, icon: Icon, color }) => (
             <View key={key} style={[styles.statCard, { backgroundColor: c.surface, borderColor: c.border }]}>
-              <View style={[styles.statIconWrap, { backgroundColor: color + "18" }]}>
-                <Icon size={16} color={color} strokeWidth={2} />
+              <View style={styles.statCardTop}>
+                <View style={[styles.statIconWrap, { backgroundColor: color + "18" }]}>
+                  <Icon size={16} color={color} strokeWidth={2} />
+                </View>
+                <Text style={[styles.statSublabel, { backgroundColor: color + "14", color }]}>{sublabel}</Text>
               </View>
-              <Text style={[styles.statValue, { color: c.textPrimary }]}>{value}</Text>
-              <Text style={[styles.statLabel, { color: c.textMuted }]}>{t(`dashboard.driver.stats.${key}`)}</Text>
+              <Text style={[styles.statValue, { color: c.textPrimary }]} numberOfLines={1}>{value}</Text>
+              <Text style={[styles.statLabel, { color: c.textMuted }]}>{label}</Text>
             </View>
           ))}
         </View>
@@ -205,6 +284,19 @@ const styles = StyleSheet.create({
   profileName: { fontSize: 20, fontFamily: "Poppins-SemiBold", marginBottom: 6 },
   plateRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   plateText: { fontSize: 12, fontFamily: "SpaceGrotesk-Medium" },
+  companyChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 6,
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignSelf: "flex-start",
+  },
+  companyLogo: { width: 14, height: 14, borderRadius: 2 },
+  companyName: { fontSize: 11, fontFamily: "SpaceGrotesk-Medium" },
   monthChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -215,25 +307,38 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   monthChipText: { fontSize: 12, fontFamily: "SpaceGrotesk-Medium" },
-  statGrid: { flexDirection: "row", gap: 10 },
+  statGrid: { flexDirection: "row", gap: 12 },
   statCard: {
     flex: 1,
     borderWidth: 1,
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 10,
+    borderRadius: 20,
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    gap: 8,
+  },
+  statCardTop: {
+    flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    justifyContent: "space-between",
+    marginBottom: 4,
   },
   statIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
   },
-  statValue: { fontSize: 18, fontFamily: "Poppins-Bold" },
-  statLabel: { fontSize: 10, textAlign: "center", fontFamily: "SpaceGrotesk-Regular" },
+  statSublabel: {
+    fontSize: 10,
+    fontFamily: "SpaceGrotesk-Medium",
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: "hidden",
+  },
+  statValue: { fontSize: 15, fontFamily: "Poppins-SemiBold" },
+  statLabel: { fontSize: 11, fontFamily: "SpaceGrotesk-Regular", color: "#94A3B8" },
   currentCard: { borderWidth: 1, borderRadius: 24, padding: 18, gap: 16 },
   currentHeader: {
     flexDirection: "row",
