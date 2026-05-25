@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Package,
   Plus,
+  SlidersHorizontal,
   Truck,
   User,
 } from "lucide-react-native";
@@ -23,7 +24,7 @@ import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  ScrollView,
+  Modal,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -164,6 +165,7 @@ export default function VehiclesScreen() {
   const [allVehicles, setAllVehicles] = useState<Vehicle[]>([]);
   const [statusFilter,   setStatusFilter]   = useState<StatusChip>("all");
   const [assignedFilter, setAssignedFilter] = useState<AssignedChip>("all");
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [loading,    setLoading]    = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error,      setError]      = useState<string | null>(null);
@@ -217,6 +219,10 @@ export default function VehiclesScreen() {
 
   const hasFilters = statusFilter !== "all" || assignedFilter !== "all";
   const resetFilters = () => { setStatusFilter("all"); setAssignedFilter("all"); };
+  const countForAssigned = (key: AssignedChip) =>
+    key === "all" ? allVehicles.length : key === "assigned" ? assignedCount : allVehicles.length - assignedCount;
+  const countForStatus = (key: StatusChip) =>
+    key === "all" ? allVehicles.length : key === "active" ? activeCount : allVehicles.length - activeCount;
 
   // ── Render ───────────────────────────────────────────────────────────────────
 
@@ -249,61 +255,92 @@ export default function VehiclesScreen() {
 
       {/* Filter bar */}
       <View style={[s.filterBar, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterScroll}>
-          {/* Status chips */}
-          {STATUS_CHIPS.map(({ key, label }) => {
-            const active  = statusFilter === key;
-            const color   = "#6366F1";
-            const cnt     = key === "all" ? allVehicles.length : key === "active" ? activeCount : allVehicles.length - activeCount;
-            return (
-              <TouchableOpacity
-                key={key}
-                onPress={() => setStatusFilter(key)}
-                activeOpacity={0.75}
-                style={[s.chip, active ? { backgroundColor: color, borderColor: color } : { borderColor: c.border }]}
-              >
-                <Text style={[s.chipText, { color: active ? "#FFF" : c.textSecondary }]}>{label}</Text>
-                {cnt > 0 && (
-                  <View style={[s.chipBadge, { backgroundColor: active ? "rgba(255,255,255,0.3)" : color + "22" }]}>
-                    <Text style={[s.chipBadgeText, { color: active ? "#FFF" : color }]}>{cnt}</Text>
+        <View style={[s.compactFilterRow, { borderBottomColor: c.border }]}>
+          <View style={s.tabRow}>
+            {ASSIGNED_CHIPS.map(({ key, label }) => {
+              const active = assignedFilter === key;
+              const cnt = countForAssigned(key);
+              return (
+                <TouchableOpacity
+                  key={key}
+                  onPress={() => setAssignedFilter(key)}
+                  activeOpacity={0.75}
+                  style={[s.tabItem, { borderBottomColor: active ? c.primary : "transparent" }]}
+                >
+                  <View style={s.tabContent}>
+                    <Text style={[s.tabText, { color: active ? c.primary : c.textSecondary }]}>{label}</Text>
+                    <View style={[s.tabBadge, { backgroundColor: active ? c.primary + "20" : c.border + "55" }]}>
+                      <Text style={[s.tabBadgeText, { color: active ? c.primary : c.textMuted }]}>{cnt}</Text>
+                    </View>
                   </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-
-          <View style={[s.chipDivider, { backgroundColor: c.border }]} />
-
-          {/* Assigned chips */}
-          {ASSIGNED_CHIPS.map(({ key, label }) => {
-            const active = assignedFilter === key;
-            const color  = "#22C55E";
-            const cnt    = key === "all" ? allVehicles.length : key === "assigned" ? assignedCount : allVehicles.length - assignedCount;
-            return (
-              <TouchableOpacity
-                key={key}
-                onPress={() => setAssignedFilter(key)}
-                activeOpacity={0.75}
-                style={[s.chip, active ? { backgroundColor: color, borderColor: color } : { borderColor: c.border }]}
-              >
-                <Text style={[s.chipText, { color: active ? "#FFF" : c.textSecondary }]}>{label}</Text>
-                {cnt > 0 && (
-                  <View style={[s.chipBadge, { backgroundColor: active ? "rgba(255,255,255,0.3)" : color + "22" }]}>
-                    <Text style={[s.chipBadgeText, { color: active ? "#FFF" : color }]}>{cnt}</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-
-          {/* Clear */}
-          {hasFilters && (
-            <TouchableOpacity onPress={resetFilters} activeOpacity={0.75} style={[s.chip, s.clearChip, { borderColor: c.danger }]}>
-              <Text style={[s.chipText, { color: c.danger }]}>Clear</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <TouchableOpacity
+            onPress={() => setStatusModalOpen(true)}
+            style={[s.filterIconBtn, { borderColor: c.border, backgroundColor: c.background }]}
+            activeOpacity={0.8}
+          >
+            <SlidersHorizontal size={16} color={c.primary} strokeWidth={2.2} />
+          </TouchableOpacity>
+        </View>
+        {hasFilters && (
+          <View style={s.filterHintRow}>
+            <Text style={[s.filterHintText, { color: c.textMuted }]}>
+              Status: {statusFilter === "all" ? "All" : statusFilter === "active" ? "Active" : "Inactive"}
+            </Text>
+            <TouchableOpacity onPress={resetFilters} activeOpacity={0.75}>
+              <Text style={[s.clearText, { color: c.danger }]}>Clear</Text>
             </TouchableOpacity>
-          )}
-        </ScrollView>
+          </View>
+        )}
       </View>
+
+      <Modal
+        visible={statusModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setStatusModalOpen(false)}
+      >
+        <TouchableOpacity
+          style={s.statusModalOverlay}
+          activeOpacity={1}
+          onPress={() => setStatusModalOpen(false)}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => {}}
+            style={[s.statusModalCard, { backgroundColor: c.surface, borderColor: c.border }]}
+          >
+            <Text style={[s.statusTitle, { color: c.textPrimary }]}>Status filter</Text>
+            {STATUS_CHIPS.map(({ key, label }) => {
+              const active = statusFilter === key;
+              const cnt = countForStatus(key);
+              return (
+                <TouchableOpacity
+                  key={key}
+                  style={[
+                    s.statusOption,
+                    { borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primary + "12" : c.background },
+                  ]}
+                  onPress={() => {
+                    setStatusFilter(key);
+                    setStatusModalOpen(false);
+                  }}
+                >
+                  <View style={s.statusOptionRow}>
+                    <Text style={[s.statusOptionText, { color: active ? c.primary : c.textSecondary }]}>{label}</Text>
+                    <View style={[s.statusOptionBadge, { backgroundColor: active ? c.primary + "20" : c.border + "66" }]}>
+                      <Text style={[s.statusOptionBadgeText, { color: active ? c.primary : c.textMuted }]}>{cnt}</Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Body */}
       {loading ? (
@@ -381,19 +418,82 @@ const s = StyleSheet.create({
   hBadge: { flexDirection: "row", alignItems: "center", gap: 3, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
   hBadgeText: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold" },
 
-  filterBar: { borderBottomWidth: StyleSheet.hairlineWidth },
-  filterScroll: { paddingHorizontal: 14, paddingVertical: 9, gap: 7, flexDirection: "row", alignItems: "center" },
-  chip: {
-    flexDirection: "row", alignItems: "center", gap: 5,
-    borderWidth: 1, borderRadius: 20,
-    paddingHorizontal: 12, paddingVertical: 5,
-    backgroundColor: "transparent",
+  filterBar: { borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 0 },
+  compactFilterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  chipText:      { fontSize: 12, fontFamily: "SpaceGrotesk-Medium" },
-  chipBadge:     { borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 },
-  chipBadgeText: { fontSize: 11, fontFamily: "SpaceGrotesk-SemiBold" },
-  chipDivider:   { width: 1, height: 18, marginHorizontal: 2 },
-  clearChip:     {},
+  tabRow: { flexDirection: "row", alignItems: "stretch", flex: 1 },
+  tabItem: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 2.5,
+  },
+  tabContent: { flexDirection: "row", alignItems: "center", gap: 6 },
+  tabText: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold", textAlign: "center" },
+  tabBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+  },
+  tabBadgeText: { fontSize: 11, fontFamily: "SpaceGrotesk-SemiBold" },
+  filterIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+  },
+  filterHintRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 7,
+  },
+  filterHintText: { fontSize: 12, fontFamily: "SpaceGrotesk-Regular" },
+  clearText: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold" },
+  statusModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.2)",
+    alignItems: "flex-end",
+    justifyContent: "flex-start",
+    paddingTop: 130,
+    paddingRight: 14,
+  },
+  statusModalCard: {
+    width: 190,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 10,
+    gap: 7,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
+  },
+  statusTitle: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold", marginBottom: 2 },
+  statusOption: { borderWidth: 1, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10 },
+  statusOptionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  statusOptionText: { fontSize: 13, fontFamily: "SpaceGrotesk-Medium" },
+  statusOptionBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+  },
+  statusOptionBadgeText: { fontSize: 11, fontFamily: "SpaceGrotesk-SemiBold" },
 
   centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 32 },
   errorText: { fontSize: 16, fontFamily: "Poppins-SemiBold" },

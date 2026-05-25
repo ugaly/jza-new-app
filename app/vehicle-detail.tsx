@@ -2,19 +2,30 @@ import { resolveUrl } from "@/api/config";
 import {
   type Vehicle,
   type VehiclePart,
+  activateVehicle,
+  assignTrailerToVehicle,
+  deactivateVehicle,
+  freezeVehicle,
+  getCompanyVehicles,
   getVehicle,
   getVehicleDriverHistory,
   getVehicleHistory,
+  swapDriversBetweenVehicles,
+  swapTrailersBetweenHeavyVehicles,
   unassignDriverFromVehicle,
+  unassignTrailerFromVehicle,
   type VehicleDriverAssignmentRecord,
   type VehicleHistoryEntry,
 } from "@/api/vehicles";
 import {
+  getVehicleParts,
   getVehiclePartHistory,
+  type VehiclePart as VehiclePartListing,
   type VehiclePartHistoryEntry,
 } from "@/api/vehicle-parts";
 import AuthImage from "@/components/AuthImage";
 import TimelineHistoryModal, { type TimelineHistoryRow } from "@/components/TimelineHistoryModal";
+import { useApiError } from "@/context/ApiErrorContext";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -30,17 +41,20 @@ import {
   Layers,
   Mail,
   Phone,
+  Power,
   RefreshCw,
   Tag,
   Truck,
   User,
   UserMinus,
   XCircle,
+  Zap,
 } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -198,6 +212,8 @@ export default function VehicleDetailScreen() {
   const router             = useRouter();
   const insets             = useSafeAreaInsets();
   const c                  = colors;
+  const { user }           = useAuth();
+  const { showApiError }   = useApiError();
 
   const { vehicleId } = useLocalSearchParams<{ vehicleId: string }>();
 
@@ -205,6 +221,20 @@ export default function VehicleDetailScreen() {
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState<string | null>(null);
   const [unassigning, setUnassigning] = useState(false);
+  const [swapModalVisible, setSwapModalVisible] = useState(false);
+  const [swapLoading, setSwapLoading] = useState(false);
+  const [swapCandidates, setSwapCandidates] = useState<Vehicle[]>([]);
+  const [swappingToId, setSwappingToId] = useState<string | null>(null);
+  const [swapDriverModalVisible, setSwapDriverModalVisible] = useState(false);
+  const [swapDriverLoading, setSwapDriverLoading] = useState(false);
+  const [swapDriverCandidates, setSwapDriverCandidates] = useState<Vehicle[]>([]);
+  const [swappingDriverToId, setSwappingDriverToId] = useState<string | null>(null);
+  const [freezeVehicleBusy, setFreezeVehicleBusy] = useState(false);
+  const [opVehicleBusy, setOpVehicleBusy] = useState<"activate" | "deactivate" | null>(null);
+  const [assignTrailerModalVisible, setAssignTrailerModalVisible] = useState(false);
+  const [assignTrailerLoading, setAssignTrailerLoading] = useState(false);
+  const [trailerCandidates, setTrailerCandidates] = useState<VehiclePartListing[]>([]);
+  const [assigningTrailerId, setAssigningTrailerId] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<{
     visible: boolean;
     title: string;
@@ -314,7 +344,7 @@ export default function VehicleDetailScreen() {
             const res = await unassignDriverFromVehicle(vehicleId);
             setUnassigning(false);
             if (!res.success) {
-              Alert.alert("Error", res.error);
+              showApiError(res.error);
               return;
             }
             fetchVehicle();
@@ -322,6 +352,201 @@ export default function VehicleDetailScreen() {
         },
       ],
     );
+  };
+
+  const openSwapTrailerModal = async () => {
+    if (!vehicle || vehicle.type !== "HEAVY" || !vehicle.trailer || !user?.companyId) return;
+    setSwapModalVisible(true);
+    setSwapLoading(true);
+    const res = await getCompanyVehicles(user.companyId);
+    setSwapLoading(false);
+    if (!res.success) {
+      showApiError(res.error);
+      return;
+    }
+    const candidates = res.data.filter(
+      (v) => v.id !== vehicle.id && v.type === "HEAVY" && !!v.trailer,
+    );
+    setSwapCandidates(candidates);
+  };
+
+  const handleSwapTrailer = (toVehicle: Vehicle) => {
+    if (!vehicle) return;
+    Alert.alert(
+      "Swap trailers",
+      `Swap trailer from ${vehicle.code} with ${toVehicle.code}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Swap",
+          onPress: async () => {
+            setSwappingToId(toVehicle.id);
+            const res = await swapTrailersBetweenHeavyVehicles({
+              fromVehicleId: vehicle.id,
+              toVehicleId: toVehicle.id,
+            });
+            setSwappingToId(null);
+            if (!res.success) {
+              showApiError(res.error);
+              return;
+            }
+            setSwapModalVisible(false);
+            await fetchVehicle();
+            Alert.alert("Success", "Trailers swapped successfully.");
+          },
+        },
+      ],
+    );
+  };
+
+  const openSwapDriverModal = async () => {
+    if (!vehicle || !vehicle.currentDriver || !user?.companyId) return;
+    setSwapDriverModalVisible(true);
+    setSwapDriverLoading(true);
+    const res = await getCompanyVehicles(user.companyId);
+    setSwapDriverLoading(false);
+    if (!res.success) {
+      showApiError(res.error);
+      return;
+    }
+    const candidates = res.data.filter(
+      (v) => v.id !== vehicle.id && !!v.currentDriver && v.active,
+    );
+    setSwapDriverCandidates(candidates);
+  };
+
+  const handleSwapDriver = (toVehicle: Vehicle) => {
+    if (!vehicle || !vehicle.currentDriver || !toVehicle.currentDriver) return;
+    Alert.alert(
+      "Swap drivers",
+      `Swap driver from ${vehicle.code} with ${toVehicle.code}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Swap",
+          onPress: async () => {
+            setSwappingDriverToId(toVehicle.id);
+            const res = await swapDriversBetweenVehicles({
+              fromVehicleId: vehicle.id,
+              toVehicleId: toVehicle.id,
+            });
+            setSwappingDriverToId(null);
+            if (!res.success) {
+              showApiError(res.error);
+              return;
+            }
+            setSwapDriverModalVisible(false);
+            await fetchVehicle();
+            Alert.alert("Success", "Drivers swapped successfully.");
+          },
+        },
+      ],
+    );
+  };
+
+  const handleActivateVehicle = async () => {
+    if (!vehicle) return;
+    setOpVehicleBusy("activate");
+    const res = await activateVehicle(vehicle.id);
+    setOpVehicleBusy(null);
+    if (!res.success) {
+      showApiError(res.error);
+      return;
+    }
+    setVehicle(res.data);
+    Alert.alert("Success", "Vehicle activated.");
+  };
+
+  const handleDeactivateVehicle = async () => {
+    if (!vehicle) return;
+    setOpVehicleBusy("deactivate");
+    const res = await deactivateVehicle(vehicle.id);
+    setOpVehicleBusy(null);
+    if (!res.success) {
+      showApiError(res.error);
+      return;
+    }
+    setVehicle(res.data);
+    Alert.alert("Success", "Vehicle deactivated.");
+  };
+
+  const handleFreezeVehicle = () => {
+    if (!vehicle) return;
+    Alert.alert(
+      "Freeze vehicle (soft delete)",
+      `Remove ${vehicle.code} from the fleet for good? It will vanish from company lists (soft delete).\n\nHeavy: unassign the trailer first if the API requires it. The horse unit is released and soft-deleted with the vehicle when applicable.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Freeze",
+          style: "destructive",
+          onPress: async () => {
+            setFreezeVehicleBusy(true);
+            const res = await freezeVehicle(vehicle.id);
+            setFreezeVehicleBusy(false);
+            if (!res.success) {
+              showApiError(res.error);
+              return;
+            }
+            Alert.alert("Success", "Vehicle frozen.");
+            router.back();
+          },
+        },
+      ],
+    );
+  };
+
+  const handleUnassignTrailer = () => {
+    if (!vehicle) return;
+    Alert.alert(
+      "Unassign trailer",
+      `Unassign trailer from ${vehicle.code}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Unassign",
+          style: "destructive",
+          onPress: async () => {
+            setAssignTrailerLoading(true);
+            const res = await unassignTrailerFromVehicle(vehicle.id);
+            setAssignTrailerLoading(false);
+            if (!res.success) {
+              showApiError(res.error);
+              return;
+            }
+            await fetchVehicle();
+            Alert.alert("Success", "Trailer unassigned.");
+          },
+        },
+      ],
+    );
+  };
+
+  const openAssignTrailerModal = async () => {
+    if (!vehicle || vehicle.type !== "HEAVY" || !!vehicle.trailer || !user?.companyId) return;
+    setAssignTrailerModalVisible(true);
+    setAssignTrailerLoading(true);
+    const res = await getVehicleParts(user.companyId, { partType: "TRAILER", assigned: false });
+    setAssignTrailerLoading(false);
+    if (!res.success) {
+      showApiError(res.error);
+      return;
+    }
+    setTrailerCandidates(res.data.filter((t) => t.active));
+  };
+
+  const handleAssignTrailer = async (trailerId: string) => {
+    if (!vehicle) return;
+    setAssigningTrailerId(trailerId);
+    const res = await assignTrailerToVehicle(vehicle.id, trailerId);
+    setAssigningTrailerId(null);
+    if (!res.success) {
+      showApiError(res.error);
+      return;
+    }
+    setAssignTrailerModalVisible(false);
+    await fetchVehicle();
+    Alert.alert("Success", "Trailer assigned.");
   };
 
   // ── States ───────────────────────────────────────────────────────────────────
@@ -364,9 +589,10 @@ export default function VehicleDetailScreen() {
     );
   }
 
-  const isHeavy  = vehicle.type === "HEAVY";
-  const accent   = isHeavy ? "#F97316" : "#3B82F6";
-  const driver   = vehicle.currentDriver;
+  const isHeavy   = vehicle.type === "HEAVY";
+  const accent    = isHeavy ? "#F97316" : "#3B82F6";
+  const driver    = vehicle.currentDriver;
+  const isFrozen  = vehicle.deleted === true;
 
   const displayPlate = isHeavy
     ? [vehicle.horse?.plateNumber, vehicle.trailer?.plateNumber].filter(Boolean).join(" / ") || vehicle.model
@@ -447,6 +673,58 @@ export default function VehicleDetailScreen() {
           )}
         </SectionCard>
 
+        {!isFrozen ? (
+          <View style={s.activationBlock}>
+            <View style={[s.activationRow, { borderColor: c.border, backgroundColor: isDark ? c.surface : "#FFF" }]}>
+              {vehicle.active ? (
+                <TouchableOpacity
+                  style={[s.activationBtn, opVehicleBusy && { opacity: 0.65 }]}
+                  onPress={handleDeactivateVehicle}
+                  disabled={!!opVehicleBusy}
+                  activeOpacity={0.82}
+                >
+                  {opVehicleBusy === "deactivate" ? (
+                    <ActivityIndicator size="small" color={c.textMuted} />
+                  ) : (
+                    <>
+                      <Power size={17} color="#EF4444" strokeWidth={2} />
+                      <Text style={[s.activationBtnText, { color: c.textPrimary }]}>Deactivate</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={[s.activationBtn, opVehicleBusy && { opacity: 0.65 }]}
+                  onPress={handleActivateVehicle}
+                  disabled={!!opVehicleBusy}
+                  activeOpacity={0.82}
+                >
+                  {opVehicleBusy === "activate" ? (
+                    <ActivityIndicator size="small" color={c.primary} />
+                  ) : (
+                    <>
+                      <Zap size={17} color={c.primary} strokeWidth={2} />
+                      <Text style={[s.activationBtnText, { color: c.textPrimary }]}>Activate</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
+            </View>
+            <Text style={[s.activationHint, { color: c.textMuted }]}>
+              Toggle operational status for listings and assignments. Freezing removes the vehicle from the fleet.
+            </Text>
+          </View>
+        ) : null}
+
+        {isFrozen ? (
+          <View style={[s.frozenBanner, { backgroundColor: isDark ? "#3F1D1D" : "#FEF2F2", borderColor: c.danger + "55" }]}>
+            <XCircle size={18} color={c.danger} strokeWidth={2} />
+            <Text style={[s.frozenBannerText, { color: c.textPrimary }]}>
+              This vehicle is frozen (soft-deleted) and no longer appears in company lists.
+            </Text>
+          </View>
+        ) : null}
+
         {/* Vehicle timelines */}
         <View style={s.actionRow}>
           <TouchableOpacity
@@ -465,6 +743,22 @@ export default function VehicleDetailScreen() {
             <User size={15} color="#22C55E" strokeWidth={2} />
             <Text style={[s.actionBtnText, { color: c.textPrimary }]}>Driver history</Text>
           </TouchableOpacity>
+          {!isFrozen ? (
+            <TouchableOpacity
+              style={[s.actionBtn, { borderColor: c.danger, backgroundColor: isDark ? c.surface : "#FFF" }, freezeVehicleBusy && { opacity: 0.6 }]}
+              onPress={handleFreezeVehicle}
+              activeOpacity={0.82}
+              disabled={freezeVehicleBusy}
+            >
+              {freezeVehicleBusy ? <ActivityIndicator size="small" color={c.danger} /> : <XCircle size={15} color={c.danger} strokeWidth={2} />}
+              <Text style={[s.actionBtnText, { color: c.danger }]}>Freeze vehicle</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={[s.actionBtn, { borderColor: c.border, opacity: 0.45 }]} pointerEvents="none">
+              <XCircle size={15} color={c.textMuted} strokeWidth={2} />
+              <Text style={[s.actionBtnText, { color: c.textMuted }]}>Frozen</Text>
+            </View>
+          )}
         </View>
 
         {/* Composition (HEAVY only) */}
@@ -492,6 +786,40 @@ export default function VehicleDetailScreen() {
                 <Truck size={16} color={c.textMuted} strokeWidth={1.5} />
                 <Text style={[s.noDataText, { color: c.textMuted }]}>No trailer assigned</Text>
               </View>
+            )}
+            <TouchableOpacity
+              style={[
+                s.swapBtn,
+                { borderColor: c.border, backgroundColor: isDark ? c.surface : "#FFF" },
+                (isFrozen || !vehicle.trailer || !vehicle.active) && { opacity: 0.5 },
+              ]}
+              activeOpacity={0.82}
+              disabled={isFrozen || !vehicle.trailer || !vehicle.active}
+              onPress={openSwapTrailerModal}
+            >
+              <RefreshCw size={14} color="#8B5CF6" strokeWidth={2} />
+              <Text style={[s.swapBtnText, { color: c.textPrimary }]}>Swap trailer with another heavy vehicle</Text>
+            </TouchableOpacity>
+            {vehicle.trailer ? (
+              <TouchableOpacity
+                style={[s.swapBtn, { borderColor: c.border, backgroundColor: isDark ? c.surface : "#FFF" }, isFrozen && { opacity: 0.45 }]}
+                activeOpacity={0.82}
+                disabled={isFrozen}
+                onPress={handleUnassignTrailer}
+              >
+                <UserMinus size={14} color="#8B5CF6" strokeWidth={2} />
+                <Text style={[s.swapBtnText, { color: c.textPrimary }]}>Unassign trailer</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[s.swapBtn, { borderColor: c.border, backgroundColor: isDark ? c.surface : "#FFF" }, isFrozen && { opacity: 0.45 }]}
+                activeOpacity={0.82}
+                disabled={isFrozen}
+                onPress={openAssignTrailerModal}
+              >
+                <Truck size={14} color="#8B5CF6" strokeWidth={2} />
+                <Text style={[s.swapBtnText, { color: c.textPrimary }]}>Assign trailer</Text>
+              </TouchableOpacity>
             )}
           </SectionCard>
         )}
@@ -544,9 +872,9 @@ export default function VehicleDetailScreen() {
                 </View>
               </View>
               <TouchableOpacity
-                style={[s.unassignBtn, { borderColor: c.danger, opacity: unassigning ? 0.65 : 1 }]}
+                style={[s.unassignBtn, { borderColor: c.danger, opacity: unassigning || isFrozen ? 0.65 : 1 }]}
                 onPress={handleUnassignDriver}
-                disabled={unassigning}
+                disabled={unassigning || isFrozen}
                 activeOpacity={0.82}
               >
                 {unassigning ? (
@@ -567,6 +895,19 @@ export default function VehicleDetailScreen() {
               <Text style={[s.noDriverText, { color: c.textMuted }]}>No driver currently assigned</Text>
             </View>
           )}
+          <TouchableOpacity
+            style={[
+              s.swapBtn,
+              { borderColor: c.border, backgroundColor: isDark ? c.surface : "#FFF" },
+              (isFrozen || !driver || !vehicle.active) && { opacity: 0.5 },
+            ]}
+            activeOpacity={0.82}
+            disabled={isFrozen || !driver || !vehicle.active}
+            onPress={openSwapDriverModal}
+          >
+            <RefreshCw size={14} color="#22C55E" strokeWidth={2} />
+            <Text style={[s.swapBtnText, { color: c.textPrimary }]}>Swap driver with another assigned vehicle</Text>
+          </TouchableOpacity>
         </SectionCard>
 
       </ScrollView>
@@ -579,6 +920,155 @@ export default function VehicleDetailScreen() {
         rows={timeline.rows}
         onClose={closeTimeline}
       />
+      <Modal visible={swapModalVisible} transparent animationType="slide" onRequestClose={() => setSwapModalVisible(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modalSheet, { backgroundColor: isDark ? c.surface : "#FFF" }]}>
+            <View style={s.modalHead}>
+              <Text style={[s.modalTitle, { color: c.textPrimary }]}>Swap Trailer</Text>
+              <TouchableOpacity onPress={() => setSwapModalVisible(false)}>
+                <Text style={[s.modalCloseText, { color: c.primary }]}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={[s.modalHint, { color: c.textMuted }]}>
+              Select a heavy vehicle that already has a trailer assigned.
+            </Text>
+
+            {swapLoading ? (
+              <View style={s.modalCentered}>
+                <ActivityIndicator color={c.primary} />
+              </View>
+            ) : swapCandidates.length === 0 ? (
+              <View style={s.modalCentered}>
+                <Text style={[s.noDataText, { color: c.textMuted }]}>No eligible heavy vehicles found.</Text>
+              </View>
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
+                {swapCandidates.map((v) => (
+                  <TouchableOpacity
+                    key={v.id}
+                    style={[s.swapCandidate, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                    activeOpacity={0.84}
+                    disabled={!!swappingToId}
+                    onPress={() => handleSwapTrailer(v)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.swapCode, { color: c.textPrimary }]}>{v.code}</Text>
+                      <Text style={[s.swapMeta, { color: c.textMuted }]}>
+                        Horse: {v.horse?.plateNumber ?? v.horse?.model ?? "—"}
+                      </Text>
+                      <Text style={[s.swapMeta, { color: c.textMuted }]}>
+                        Trailer: {v.trailer?.plateNumber ?? v.trailer?.model ?? "—"}
+                      </Text>
+                    </View>
+                    {swappingToId === v.id ? (
+                      <ActivityIndicator color={c.primary} />
+                    ) : (
+                      <RefreshCw size={16} color="#8B5CF6" strokeWidth={2} />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={swapDriverModalVisible} transparent animationType="slide" onRequestClose={() => setSwapDriverModalVisible(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modalSheet, { backgroundColor: isDark ? c.surface : "#FFF" }]}>
+            <View style={s.modalHead}>
+              <Text style={[s.modalTitle, { color: c.textPrimary }]}>Swap Driver</Text>
+              <TouchableOpacity onPress={() => setSwapDriverModalVisible(false)}>
+                <Text style={[s.modalCloseText, { color: c.primary }]}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={[s.modalHint, { color: c.textMuted }]}>
+              Select another vehicle that already has an active assigned driver.
+            </Text>
+
+            {swapDriverLoading ? (
+              <View style={s.modalCentered}>
+                <ActivityIndicator color={c.primary} />
+              </View>
+            ) : swapDriverCandidates.length === 0 ? (
+              <View style={s.modalCentered}>
+                <Text style={[s.noDataText, { color: c.textMuted }]}>No eligible assigned vehicles found.</Text>
+              </View>
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
+                {swapDriverCandidates.map((v) => (
+                  <TouchableOpacity
+                    key={v.id}
+                    style={[s.swapCandidate, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                    activeOpacity={0.84}
+                    disabled={!!swappingDriverToId}
+                    onPress={() => handleSwapDriver(v)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.swapCode, { color: c.textPrimary }]}>{v.code}</Text>
+                      <Text style={[s.swapMeta, { color: c.textMuted }]}>
+                        Driver: {v.currentDriver?.fullName ?? "—"}
+                      </Text>
+                      <Text style={[s.swapMeta, { color: c.textMuted }]}>
+                        @{v.currentDriver?.username ?? "—"}
+                      </Text>
+                    </View>
+                    {swappingDriverToId === v.id ? (
+                      <ActivityIndicator color={c.primary} />
+                    ) : (
+                      <RefreshCw size={16} color="#22C55E" strokeWidth={2} />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={assignTrailerModalVisible} transparent animationType="slide" onRequestClose={() => setAssignTrailerModalVisible(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modalSheet, { backgroundColor: isDark ? c.surface : "#FFF" }]}>
+            <View style={s.modalHead}>
+              <Text style={[s.modalTitle, { color: c.textPrimary }]}>Assign Trailer</Text>
+              <TouchableOpacity onPress={() => setAssignTrailerModalVisible(false)}>
+                <Text style={[s.modalCloseText, { color: c.primary }]}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={[s.modalHint, { color: c.textMuted }]}>Select an unassigned active trailer.</Text>
+
+            {assignTrailerLoading ? (
+              <View style={s.modalCentered}>
+                <ActivityIndicator color={c.primary} />
+              </View>
+            ) : trailerCandidates.length === 0 ? (
+              <View style={s.modalCentered}>
+                <Text style={[s.noDataText, { color: c.textMuted }]}>No trailers available.</Text>
+              </View>
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
+                {trailerCandidates.map((t) => (
+                  <TouchableOpacity
+                    key={t.id}
+                    style={[s.swapCandidate, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                    activeOpacity={0.84}
+                    disabled={!!assigningTrailerId}
+                    onPress={() => handleAssignTrailer(t.id)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.swapCode, { color: c.textPrimary }]}>{t.plateNumber ?? "—"}</Text>
+                      <Text style={[s.swapMeta, { color: c.textMuted }]}>{t.model}</Text>
+                    </View>
+                    {assigningTrailerId === t.id ? (
+                      <ActivityIndicator color={c.primary} />
+                    ) : (
+                      <Truck size={16} color="#8B5CF6" strokeWidth={2} />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -648,6 +1138,34 @@ const s = StyleSheet.create({
 
   noDataText: { fontSize: 13, fontFamily: "SpaceGrotesk-Regular" },
 
+  activationBlock: { gap: 8 },
+  activationRow: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  activationBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+  },
+  activationBtnText: { fontSize: 14, fontFamily: "SpaceGrotesk-SemiBold" },
+  activationHint: { fontSize: 12, fontFamily: "SpaceGrotesk-Regular", lineHeight: 17 },
+  frozenBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  frozenBannerText: { flex: 1, fontSize: 13, fontFamily: "SpaceGrotesk-Regular", lineHeight: 19 },
+
   actionRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   actionBtn: {
     flex: 1,
@@ -662,6 +1180,17 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
   },
   actionBtnText: { fontSize: 13, fontFamily: "SpaceGrotesk-SemiBold" },
+  swapBtn: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  swapBtnText: { fontSize: 13, fontFamily: "SpaceGrotesk-SemiBold" },
 
   unassignBtn: {
     flexDirection: "row",
@@ -674,4 +1203,30 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   unassignBtnText: { fontSize: 14, fontFamily: "SpaceGrotesk-SemiBold" },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.42)", justifyContent: "flex-end" },
+  modalSheet: {
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 20,
+    maxHeight: "72%",
+    gap: 10,
+  },
+  modalHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  modalTitle: { fontSize: 16, fontFamily: "Poppins-SemiBold" },
+  modalCloseText: { fontSize: 13, fontFamily: "SpaceGrotesk-SemiBold" },
+  modalHint: { fontSize: 12, fontFamily: "SpaceGrotesk-Regular", lineHeight: 17 },
+  modalCentered: { paddingVertical: 28, alignItems: "center", justifyContent: "center" },
+  swapCandidate: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  swapCode: { fontSize: 13, fontFamily: "Poppins-SemiBold" },
+  swapMeta: { fontSize: 11, fontFamily: "SpaceGrotesk-Regular", marginTop: 1 },
 });

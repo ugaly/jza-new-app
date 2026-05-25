@@ -15,8 +15,10 @@ import {
   ChevronRight,
   MapPin,
   Plus,
+  Route,
   Search,
   Shield,
+  SlidersHorizontal,
   Truck,
   Users,
   X,
@@ -25,7 +27,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  ScrollView,
+  Modal,
   StyleSheet,
   Text,
   TextInput,
@@ -37,6 +39,30 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { ApiUser } from "@/api/auth";
 
 const PAGE_SIZE = 15;
+
+/** UI filter for GET …/drivers?activeJourney= */
+type DriverJourneyActivityFilter = "any" | "on_journey" | "free";
+
+function activeJourneyQueryParam(
+  f: DriverJourneyActivityFilter,
+): boolean | undefined {
+  if (f === "any") return undefined;
+  if (f === "on_journey") return true;
+  return false;
+}
+
+function isDeletedDriver(user: ApiUser): boolean {
+  const raw = user as unknown as {
+    deleted?: boolean;
+    isDeleted?: boolean;
+    deletedAt?: string | null;
+    status?: string;
+  };
+  if (raw.deleted === true || raw.isDeleted === true) return true;
+  if (typeof raw.deletedAt === "string" && raw.deletedAt.length > 0) return true;
+  if (typeof raw.status === "string" && raw.status.toLowerCase() === "deleted") return true;
+  return false;
+}
 
 // ─── Driver row ───────────────────────────────────────────────────────────────
 
@@ -145,6 +171,17 @@ function DriverRow({
           </View>
         ) : null}
 
+        {/* Active journey (Draft / Scheduled / In progress) */}
+        {item.onActiveJourney && item.activeJourney ? (
+          <View style={rowStyles.detailLine}>
+            <Route size={11} color="#F97316" strokeWidth={2} />
+            <Text style={[rowStyles.detailText, { color: "#EA580C" }]} numberOfLines={2}>
+              {item.activeJourney.name} · {item.activeJourney.fromLocation} →{" "}
+              {item.activeJourney.toLocation}
+            </Text>
+          </View>
+        ) : null}
+
         {/* Assignment vehicle */}
         {asgn ? (
           <View style={rowStyles.detailLine}>
@@ -180,6 +217,9 @@ export default function DriversScreen() {
   // ── Filter state ─────────────────────────────────────────────────────────────
   const [statusFilter,   setStatusFilter]   = useState<DriverStatusFilter  >("all");
   const [assignedFilter, setAssignedFilter] = useState<DriverAssignedFilter>("all");
+  const [journeyActivityFilter, setJourneyActivityFilter] =
+    useState<DriverJourneyActivityFilter>("any");
+  const [advancedFilterOpen, setAdvancedFilterOpen] = useState(false);
   const [searchText,     setSearchText]     = useState("");
   const [activeSearch,   setActiveSearch]   = useState("");
 
@@ -203,6 +243,7 @@ export default function DriversScreen() {
       query: string,
       status: DriverStatusFilter,
       assigned: DriverAssignedFilter,
+      journeyActivity: DriverJourneyActivityFilter,
       replace = false,
     ) => {
       if (!companyId) return;
@@ -213,6 +254,7 @@ export default function DriversScreen() {
         search: query,
         status,
         assigned,
+        activeJourney: activeJourneyQueryParam(journeyActivity),
       });
 
       if (!result.success) {
@@ -221,7 +263,13 @@ export default function DriversScreen() {
         return;
       }
 
-      const { items, totalCount: total, totalPages: pages } = result.data;
+      const { items: rawItems, totalCount: total, totalPages: pages } = result.data;
+      // "All status" should not include deleted users.
+      // Keep explicit deleted filter behavior unchanged.
+      const items =
+        status === "deleted"
+          ? rawItems
+          : rawItems.filter((u) => !isDeletedDriver(u));
       setTotalCount(total);
       setTotalPages(pages);
       setDrivers((prev) => (replace || pageNum === 0 ? items : [...prev, ...items]));
@@ -234,7 +282,7 @@ export default function DriversScreen() {
 
   // Initial load
   useEffect(() => {
-    fetchPage(0, "", "all", "all");
+    fetchPage(0, "", "all", "all", "any");
   }, [fetchPage]);
 
   // ── Search (debounced) ────────────────────────────────────────────────────────
@@ -243,7 +291,7 @@ export default function DriversScreen() {
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
     debounceTimer.current = setTimeout(() => {
       setActiveSearch(text);
-      fetchPage(0, text, statusFilter, assignedFilter);
+      fetchPage(0, text, statusFilter, assignedFilter, journeyActivityFilter);
     }, 400);
   };
 
@@ -251,39 +299,52 @@ export default function DriversScreen() {
     setSearchText("");
     setActiveSearch("");
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    fetchPage(0, "", statusFilter, assignedFilter);
+    fetchPage(0, "", statusFilter, assignedFilter, journeyActivityFilter);
   };
 
   // ── Filter chip handlers ──────────────────────────────────────────────────────
   const applyStatus = (s: DriverStatusFilter) => {
     setStatusFilter(s);
-    fetchPage(0, activeSearch, s, assignedFilter);
+    fetchPage(0, activeSearch, s, assignedFilter, journeyActivityFilter);
   };
 
   const applyAssigned = (a: DriverAssignedFilter) => {
     setAssignedFilter(a);
-    fetchPage(0, activeSearch, statusFilter, a);
+    fetchPage(0, activeSearch, statusFilter, a, journeyActivityFilter);
   };
 
-  const hasActiveFilters = statusFilter !== "all" || assignedFilter !== "all";
+  const applyJourneyActivity = (j: DriverJourneyActivityFilter) => {
+    setJourneyActivityFilter(j);
+    fetchPage(0, activeSearch, statusFilter, assignedFilter, j);
+  };
+
+  const hasActiveFilters =
+    statusFilter !== "all" ||
+    assignedFilter !== "all" ||
+    journeyActivityFilter !== "any";
+  const assignedCount = drivers.filter((d) => !!d.currentDriverAssignment).length;
+  const unassignedCount = Math.max(0, drivers.length - assignedCount);
+  const countForAssigned = (a: DriverAssignedFilter) =>
+    a === "all" ? drivers.length : a === "assigned" ? assignedCount : unassignedCount;
 
   const resetFilters = () => {
     setStatusFilter("all");
     setAssignedFilter("all");
-    fetchPage(0, activeSearch, "all", "all");
+    setJourneyActivityFilter("any");
+    fetchPage(0, activeSearch, "all", "all", "any");
   };
 
   // ── Pull-to-refresh / load-more ───────────────────────────────────────────────
   const handleRefresh = async () => {
     setRefreshing(true);
-    await fetchPage(0, activeSearch, statusFilter, assignedFilter, true);
+    await fetchPage(0, activeSearch, statusFilter, assignedFilter, journeyActivityFilter, true);
     setRefreshing(false);
   };
 
   const handleLoadMore = () => {
     if (loadingMore.current || page + 1 >= totalPages) return;
     loadingMore.current = true;
-    fetchPage(page + 1, activeSearch, statusFilter, assignedFilter);
+    fetchPage(page + 1, activeSearch, statusFilter, assignedFilter, journeyActivityFilter);
   };
 
   // ── Render ──────────────────────────────────────────────────────────────────
@@ -329,72 +390,100 @@ export default function DriversScreen() {
         )}
       </View>
 
-      {/* ── Filter chips ──────────────────────────────────────────────────── */}
+      {/* ── Filter tabs ───────────────────────────────────────────────────── */}
       <View style={[styles.filterBar, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-
-          {/* Status chips */}
-          {(["all", "active", "inactive", "deleted"] as DriverStatusFilter[]).map((s) => {
-            const active = statusFilter === s;
-            const color  = s === "active" ? "#22C55E" : s === "inactive" ? "#F97316" : s === "deleted" ? "#EF4444" : c.primary;
-            return (
-              <TouchableOpacity
-                key={s}
-                onPress={() => applyStatus(s)}
-                activeOpacity={0.75}
-                style={[
-                  styles.chip,
-                  active
-                    ? { backgroundColor: color, borderColor: color }
-                    : { backgroundColor: "transparent", borderColor: c.border },
-                ]}
-              >
-                <Text style={[styles.chipText, { color: active ? "#FFF" : c.textSecondary }]}>
-                  {s === "all" ? "All Status" : s.charAt(0).toUpperCase() + s.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-
-          {/* Divider */}
-          <View style={[styles.chipDivider, { backgroundColor: c.border }]} />
-
-          {/* Assignment chips */}
-          {(["all", "assigned", "unassigned"] as DriverAssignedFilter[]).map((a) => {
-            const active = assignedFilter === a;
-            const color  = a === "assigned" ? "#3B82F6" : a === "unassigned" ? "#94A3B8" : c.primary;
-            return (
-              <TouchableOpacity
-                key={a}
-                onPress={() => applyAssigned(a)}
-                activeOpacity={0.75}
-                style={[
-                  styles.chip,
-                  active
-                    ? { backgroundColor: color, borderColor: color }
-                    : { backgroundColor: "transparent", borderColor: c.border },
-                ]}
-              >
-                <Text style={[styles.chipText, { color: active ? "#FFF" : c.textSecondary }]}>
-                  {a === "all" ? "All Assignment" : a.charAt(0).toUpperCase() + a.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-
-          {/* Clear filters pill */}
-          {hasActiveFilters && (
-            <TouchableOpacity
-              onPress={resetFilters}
-              activeOpacity={0.75}
-              style={[styles.chip, styles.clearChip, { borderColor: c.danger }]}
-            >
-              <X size={10} color={c.danger} strokeWidth={3} />
-              <Text style={[styles.chipText, { color: c.danger }]}>Clear</Text>
+        <View style={[styles.compactFilterRow, { borderBottomColor: c.border }]}>
+          <View style={styles.tabRow}>
+            {(["all", "assigned", "unassigned"] as DriverAssignedFilter[]).map((a) => {
+              const active = assignedFilter === a;
+              const label = a === "all" ? "All" : a === "assigned" ? "Assigned" : "Unassigned";
+              return (
+                <TouchableOpacity
+                  key={a}
+                  onPress={() => applyAssigned(a)}
+                  activeOpacity={0.75}
+                  style={[styles.tabItem, { borderBottomColor: active ? c.primary : "transparent" }]}
+                >
+                  <View style={styles.tabContent}>
+                    <Text style={[styles.tabText, { color: active ? c.primary : c.textSecondary }]}>{label}</Text>
+                    <View style={[styles.tabBadge, { backgroundColor: active ? c.primary + "20" : c.border + "55" }]}>
+                      <Text style={[styles.tabBadgeText, { color: active ? c.primary : c.textMuted }]}>
+                        {countForAssigned(a)}
+                      </Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <TouchableOpacity
+            onPress={() => setAdvancedFilterOpen(true)}
+            style={[styles.filterIconBtn, { borderColor: c.border, backgroundColor: c.background }]}
+            activeOpacity={0.8}
+          >
+            <SlidersHorizontal size={16} color={c.primary} strokeWidth={2.2} />
+          </TouchableOpacity>
+        </View>
+        {hasActiveFilters && (
+          <View style={styles.filterHintRow}>
+            <Text style={[styles.filterHintText, { color: c.textMuted }]}>
+              Status: {statusFilter} · Trip: {journeyActivityFilter}
+            </Text>
+            <TouchableOpacity onPress={resetFilters} activeOpacity={0.75}>
+              <Text style={[styles.clearText, { color: c.danger }]}>Clear</Text>
             </TouchableOpacity>
-          )}
-        </ScrollView>
+          </View>
+        )}
       </View>
+      <Modal
+        visible={advancedFilterOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAdvancedFilterOpen(false)}
+      >
+        <TouchableOpacity style={styles.advancedModalOverlay} activeOpacity={1} onPress={() => setAdvancedFilterOpen(false)}>
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => {}}
+            style={[styles.advancedModalCard, { backgroundColor: c.surface, borderColor: c.border }]}
+          >
+            <Text style={[styles.advancedTitle, { color: c.textPrimary }]}>Status</Text>
+            {(["all", "active", "inactive", "deleted"] as DriverStatusFilter[]).map((s) => {
+              const active = statusFilter === s;
+              const label = s === "all" ? "All status" : s.charAt(0).toUpperCase() + s.slice(1);
+              return (
+                <TouchableOpacity
+                  key={s}
+                  style={[styles.advancedOption, { borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primary + "12" : c.background }]}
+                  onPress={() => applyStatus(s)}
+                >
+                  <Text style={[styles.advancedOptionText, { color: active ? c.primary : c.textSecondary }]}>{label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+            <Text style={[styles.advancedTitle, { color: c.textPrimary, marginTop: 6 }]}>Trip</Text>
+            {[
+              { key: "any" as const, label: "Any" },
+              { key: "on_journey" as const, label: "On trip" },
+              { key: "free" as const, label: "No active trip" },
+            ].map(({ key, label }) => {
+              const active = journeyActivityFilter === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  style={[styles.advancedOption, { borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primary + "12" : c.background }]}
+                  onPress={() => applyJourneyActivity(key)}
+                >
+                  <Text style={[styles.advancedOptionText, { color: active ? c.primary : c.textSecondary }]}>{label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+            <TouchableOpacity onPress={() => setAdvancedFilterOpen(false)} style={[styles.advancedCloseBtn, { borderColor: c.border }]}>
+              <Text style={[styles.advancedCloseText, { color: c.textSecondary }]}>Close</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
 
       {/* List */}
       {loading ? (
@@ -408,7 +497,9 @@ export default function DriversScreen() {
           <Text style={[styles.errorText, { color: c.textPrimary }]}>Failed to load</Text>
           <Text style={[styles.errorSub, { color: c.textMuted }]}>{error}</Text>
           <TouchableOpacity
-            onPress={() => fetchPage(0, activeSearch, statusFilter, assignedFilter)}
+            onPress={() =>
+              fetchPage(0, activeSearch, statusFilter, assignedFilter, journeyActivityFilter)
+            }
             style={[styles.retryBtn, { backgroundColor: c.primary }]}
           >
             <Text style={styles.retryText}>Retry</Text>
@@ -546,35 +637,84 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   filterBar: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  filterScroll: {
     paddingHorizontal: 14,
-    paddingVertical: 9,
-    gap: 7,
+    paddingTop: 6,
+    paddingBottom: 0,
+  },
+  compactFilterRow: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  chip: {
+  tabRow: { flexDirection: "row", alignItems: "stretch", flex: 1 },
+  tabItem: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 2.5,
+  },
+  tabContent: { flexDirection: "row", alignItems: "center", gap: 6 },
+  tabText: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold", textAlign: "center" },
+  tabBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+  },
+  tabBadgeText: { fontSize: 11, fontFamily: "SpaceGrotesk-SemiBold" },
+  filterIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: 11,
-    paddingVertical: 5,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+  },
+  filterHintRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    justifyContent: "space-between",
+    paddingVertical: 7,
   },
-  chipText: {
-    fontSize: 12,
-    fontFamily: "SpaceGrotesk-Medium",
+  filterHintText: { fontSize: 12, fontFamily: "SpaceGrotesk-Regular" },
+  clearText: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold" },
+  advancedModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.2)",
+    alignItems: "flex-end",
+    justifyContent: "flex-start",
+    paddingTop: 130,
+    paddingRight: 14,
   },
-  chipDivider: {
-    width: 1,
-    height: 18,
-    marginHorizontal: 2,
+  advancedModalCard: {
+    width: 210,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 10,
+    gap: 7,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
   },
-  clearChip: {
-    backgroundColor: "transparent",
+  advancedTitle: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold", marginBottom: 2 },
+  advancedOption: { borderWidth: 1, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10 },
+  advancedOptionText: { fontSize: 13, fontFamily: "SpaceGrotesk-Medium" },
+  advancedCloseBtn: {
+    marginTop: 6,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 8,
+    alignItems: "center",
+    justifyContent: "center",
   },
+  advancedCloseText: { fontSize: 13, fontFamily: "SpaceGrotesk-Medium" },
   header: {
     flexDirection: "row",
     alignItems: "center",

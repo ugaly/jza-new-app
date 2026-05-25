@@ -14,6 +14,8 @@
     "feature_secure": "Safe & secure",
     "headline": "Smart Shipping\nMade Simple",
     "subtitle": "Stay updated every step of the way with live shipment tracking and real-time delivery management.",
+    "get_started_title": "Get Started",
+    "get_started_subtitle": "Select your language preference and continue to secure login.",
     "get_started": "Get Started",
     "footer": "Driver portal · Secure login required"
   },
@@ -62,8 +64,8 @@
         "description": "Open the current tracking map and route status."
       },
       "burden": {
-        "title": "Burden",
-        "description": "Track company burdens, deductions, or driver liabilities."
+        "title": "Madeni (Liability)",
+        "description": "View and manage driver liabilities and repayment installments."
       },
       "documents": {
         "title": "Documents",
@@ -100,8 +102,8 @@
         "description": "Monthly summaries, fuel usage and performance stats."
       },
       "finance": {
-        "title": "Finance",
-        "description": "Track expenses, invoices and fleet cost overview."
+        "title": "Madeni (Liability)",
+        "description": "View and manage driver liabilities and repayment installments."
       },
       "settings": {
         "title": "Settings",
@@ -138,6 +140,36 @@
       "go": "Go only",
       "return": "Go and return"
     },
+    "return_trip_badge": "Return",
+    "export_excel": "Export Excel",
+    "export_excel_hint": "Tap remove on any row you added by mistake, then download. The file uses large cells and black borders so it reads clearly in Excel.",
+    "export_remove_row": "Remove from export",
+    "export_download": "Download Excel",
+    "export_include_all": "Include all again",
+    "export_close": "Close",
+    "export_none_selected": "Include at least one journey to download.",
+    "export_list_empty": "No journeys left in the export list. Use “Include all again” or close.",
+    "excel": {
+      "sheet_name": "Journeys",
+      "col_journey_id": "Journey ID",
+      "col_name": "Journey name",
+      "col_from": "From",
+      "col_to": "To",
+      "col_status": "Status",
+      "col_trip_type": "Trip type",
+      "col_date": "Start date",
+      "col_driver": "Driver",
+      "col_horse": "Horse",
+      "col_trailer": "Trailer",
+      "col_price": "Fare on row",
+      "col_return_fare": "Linked return fare",
+      "col_km": "Est. km",
+      "col_load": "Load",
+      "col_litres": "Est. litres",
+      "col_notes": "Notes",
+      "trip_go": "Go",
+      "trip_return": "Return"
+    },
     "add": {
       "button": "New Journey",
       "title": "New journey",
@@ -146,18 +178,21 @@
         "details": "Journey",
         "product": "Product",
         "driver": "Driver",
+        "documents": "Documents",
         "confirm": "Confirm"
       },
       "step_subtitles": {
         "details": "Set the route, journey name, and start date.",
         "product": "Capture the go-trip commercial and load details.",
         "driver": "Assign the correct driver, horse, and trailer.",
+        "documents": "Attach files now or skip — same upload as driver registration.",
         "confirm": "Review the full journey summary before creating it."
       },
       "step_hints": {
         "details": "These details identify the trip and where it starts and ends.",
         "product": "Add the fuel, distance, and commercial details for the go trip.",
-        "driver": "Choose the driver record that matches this dispatched unit."
+        "driver": "Choose the driver record that matches this dispatched unit.",
+        "documents": "Named groups with file indexes — uploaded in one request with the journey."
       },
       "select_driver": "Select driver",
       "select_driver_subtitle": "Choose the assigned driver, horse number, and trailer number.",
@@ -185,21 +220,142 @@
         "no_driver": "Driver not selected"
       },
       "return_later_hint": "Return trip details are added later from the journey details after the go trip is completed.",
+      "maps_key_missing": "Set your Google Maps key in app.json (ios.config.googleMapsApiKey and android.config.googleMaps.apiKey) and enable Places API and Distance Matrix API for that key. Routes are chosen only from search — no manual typing.",
+      "route_distance_loading": "Calculating driving distance…",
+      "route_distance_failed": "Could not load driving distance from maps. Enter estimated km on the Product step.",
+      "route_distance_estimate": "Estimated driving distance ≈ %{km} km (adjustable on Product).",
+      "consumption_rate_label": "Litres per km (planning)",
+      "consumption_rate_hint": "Used here only to estimate litres from km (× km). Defaults to 0.5. Not sent to the server.",
+      "documents_section_title": "Attachments (optional)",
+      "documents_section_hint": "Delivery notes, CMR, or photos. Files upload automatically right after the journey is created.",
+      "documents_add_group": "Add document",
+      "documents_add_files": "Add files",
+      "documents_name_placeholder": "e.g. CMR, Delivery note",
+      "documents_pick_title": "Add files",
+      "documents_pick_gallery": "Gallery",
+      "documents_pick_camera": "Camera",
+      "documents_pick_files": "Browse files",
+      "documents_pick_cancel": "Cancel",
+      "documents_summary_none": "No attachments",
+      "error_documents_incomplete": "Each document row needs both a name and at least one file, or remove the row.",
+      "no_dispatch_vehicles": "No vehicle is available for a new journey. Only drivers with no active trip (Draft / Scheduled / In progress) and an assigned truck are listed — finish or cancel their current trip first.",
       "error_required": "Enter the journey name, from, to, and go price.",
       "error_step_details": "Enter the journey name, from, and to before continuing.",
       "error_driver": "Select the driver for this journey.",
       "error_litres": "Enter the estimated number of litres.",
       "error_km": "Enter the estimated distance in km."
+    },
+    "return_add": {
+      "title": "Add return trip",
+      "steps": {
+        "details": "Route",
+        "product": "Pricing",
+        "documents": "Documents",
+        "confirm": "Confirm"
+      },
+      "step_subtitles": {
+        "details": "Return route starts where the go trip ended.",
+        "product": "Enter the return trip price (required) and fuel estimates.",
+        "documents": "Attach CMR, permits, or photos for the return leg (optional).",
+        "confirm": "Review before creating the return leg."
+      },
+      "hints": {
+        "details": "Journey name and route are not copied from the go trip — set them here.",
+        "product": "Return price is the fare for this leg only (not the outbound go price). Load, km, and litres default from the go leg.",
+        "documents": "Same upload pattern as a go journey — named groups with files in one request."
+      },
+      "name_placeholder": "e.g. Dodoma → Dar return run",
+      "missing_go_id": "Missing go journey id.",
+      "not_go_leg": "Open this screen from a go journey.",
+      "already_exists": "This journey already has a return leg.",
+      "go_back": "Go back",
+      "same_as_go": "Same vehicle & driver as go trip",
+      "confirm_title": "Confirm return trip",
+      "submit": "Create return trip",
+      "return_price": "Return price",
+      "return_price_placeholder": "e.g. 1,200,000",
+      "return_price_hint": "Required — the commercial price for this return leg (stored as this journey’s price).",
+      "error_return_price": "Enter a valid return trip price.",
+      "linked_go_journey": "Go journey ID: %{goId}"
     }
   },
   "journey_details": {
+    "loading": "Loading journey…",
+    "return_leg_title": "Return leg",
+    "return_leg_pending": "Return trip not added yet.",
+    "documents_title": "Documents",
+    "documents_subtitle": "CMR, permits, delivery notes, or photos stored with this journey.",
+    "documents_add": "Add document",
+    "documents_modal_title": "New document",
+    "documents_modal_name": "Document name",
+    "documents_modal_upload": "Upload",
+    "documents_empty": "No documents attached yet.",
+    "documents_section_label": "JOURNEY DOCUMENTS",
+    "documents_go_label": "GO TRIP DOCUMENTS",
+    "documents_go_subtitle": "CMR, permits, and delivery notes for the outbound leg.",
+    "documents_return_label": "RETURN TRIP DOCUMENTS",
+    "documents_return_subtitle": "Files stored on the return leg only.",
+    "document_viewer_title": "Document viewer",
+    "documents_open": "Open",
     "shared_title": "Shared journey",
     "shared_subtitle": "The go trip and return configuration stay under the same journey record.",
+    "field_workflow_status": "Workflow status",
+    "trip_reference_title": "Trip references",
+    "trip_reference_subtitle": "Use these journey IDs for support, dispatch, and linking the go and return rows.",
+    "ids_go_label": "Go journey ID",
+    "ids_return_label": "Return journey ID",
+    "workflow_status_title": "Update status",
+    "workflow_status_subtitle": "New trips are created as Scheduled. Choose the state that matches the real trip (return leg has extra rules vs the go leg).",
+    "workflow_status_subtitle_go": "New trips start as Scheduled. Update this row as the outbound leg progresses.",
+    "status_history_cta": "View status history",
+    "status_history_title": "Status history",
+    "status_history_empty": "No status changes yet.",
+    "finance_summary": {
+      "title": "Quick finance summary",
+      "header_id_hint": "Tap for revenue & expenses",
+      "go_trip": "Go trip",
+      "return_trip": "Return trip",
+      "revenue_col": "Revenue",
+      "total_revenue": "Total revenue",
+      "total_expenses": "Total expenses",
+      "expense_go": "Go expenses",
+      "expense_return": "Return expenses",
+      "net": "Net (revenue − expenses)",
+      "share_pdf": "Share summary as PDF",
+      "pdf_badge": "SUMMARY"
+    },
+    "status_block": {
+      "alert_title": "Status not allowed",
+      "return_complete_needs_go_complete": "The go journey must be completed before you can mark the return leg as completed.",
+      "return_in_progress_needs_go_not_in_progress": "The return leg cannot be in progress while the go trip is still in progress."
+    },
     "tabs": {
       "overview": "Overview",
       "expenses": "Expenses",
       "fuel": "Fuel",
+      "payments": "Payments",
       "return": "Return"
+    },
+    "payments": {
+      "title": "Payment installments",
+      "subtitle": "Register manual installments paid for go or return leg.",
+      "total_go": "Total GO",
+      "total_return": "Total RETURN",
+      "payment_made": "Payment made",
+      "remaining": "Remaining",
+      "add": "Add payment",
+      "modal_title": "Add payment installment",
+      "amount": "Amount",
+      "amount_placeholder": "100,000",
+      "paid_at": "Paid at (optional ISO)",
+      "paid_at_placeholder": "2026-05-03T10:15:00Z",
+      "description": "Description",
+      "description_placeholder": "Advance installment",
+      "default_description": "No description added.",
+      "reference": "Reference",
+      "reference_placeholder": "PAY-2026-0001",
+      "file": "Attach file (optional)",
+      "save": "Save payment"
     },
     "expenses": {
       "title": "Journey expenses",
@@ -211,7 +367,8 @@
       "note": "Details",
       "note_placeholder": "Reason for this expense",
       "default_note": "No extra note added.",
-      "add": "Add expense"
+      "add": "Add expense",
+      "total": "Total expenses"
     },
     "fuel": {
       "title": "Fuel usage",
@@ -235,17 +392,40 @@
       "default_description": "No extra fuel note added.",
       "save": "Save fuel entry"
     },
+    "api_status": {
+      "DRAFT": "Draft",
+      "SCHEDULED": "Scheduled",
+      "IN_PROGRESS": "In progress",
+      "COMPLETED": "Completed",
+      "CANCELLED": "Cancelled"
+    },
     "return": {
       "title": "Return configuration",
       "subtitle": "Configure what should come back on the same shared journey after the go trip is finished.",
-      "shared_note": "Go and return share the same journey. Use this tab to set the return amount and extra return notes.",
+      "shared_note": "Uses the same vehicle and driver as the go trip. You choose return name, price, and optional return fee.",
       "amount": "Amount to return",
       "amount_placeholder": "$900",
       "note": "Return details",
       "note_placeholder": "Describe the return load, pickup point, or client note",
       "submit": "Submit return config",
       "saved_title": "Return config saved",
-      "empty_note": "No extra return details"
+      "empty_note": "No extra return details",
+      "summary_title": "Return trip",
+      "field_status": "Status",
+      "field_arrival": "Arrival",
+      "field_horse": "Horse",
+      "field_trailer": "Trailer",
+      "field_journey_id": "Journey ID",
+      "optional_fee_label": "Extra return fee",
+      "documents_section_title": "RETURN DOCUMENTS",
+      "documents_section_subtitle": "All files stored on this return leg — same as the Overview return block.",
+      "add_title": "Add return trip",
+      "add_subtitle": "Defaults match the go trip (swapped route, load, fuel estimates). Enter a new journey name and go price.",
+      "add_cta": "Add return journey",
+      "viewing_return_leg": "This screen shows the return leg you opened from the list.",
+      "unavailable": "Open a go journey to add or view its return trip.",
+      "workflow_status_title": "Return leg status",
+      "workflow_status_subtitle": "Return stages depend on the go trip (for example, you cannot complete return before go is completed). Status history is stored on this return journey row."
     }
   },
   "driver_add": {
@@ -322,7 +502,7 @@
         "monthJourneys": "Journeys this month",
         "activeJourneys": "Active journeys",
         "driversActive": "Drivers active now",
-        "pendingIssues": "Pending issues"
+        "assignedDrivers": "Assigned drivers"
       }
     }
   },

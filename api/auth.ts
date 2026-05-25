@@ -42,6 +42,21 @@ export interface DriverAssignment {
   vehicle: AssignedVehicle;
 }
 
+/** Summary when the driver has an active journey (login + driver list). */
+export interface ActiveJourneySummary {
+  journeyId: string;
+  rootGoJourneyId: string;
+  parentJourneyId: string | null;
+  tripType: string;
+  journeyStatus: string;
+  name: string;
+  fromLocation: string;
+  toLocation: string;
+  journeyDate: string;
+  vehicleId: string;
+  vehicleCode: string;
+}
+
 export interface ApiUser {
   id: string;
   companyId: string;
@@ -57,6 +72,9 @@ export interface ApiUser {
   active: boolean;
   driverDetails: DriverDetails | null;
   currentDriverAssignment: DriverAssignment | null;
+  /** Present on driver profiles from company driver list / login when backend sends journey state. */
+  onActiveJourney?: boolean;
+  activeJourney?: ActiveJourneySummary | null;
 }
 
 export interface LoginResponse {

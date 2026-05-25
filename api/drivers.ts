@@ -15,6 +15,8 @@ export type DriversResult =
   | { success: true; data: PaginatedDrivers }
   | { success: false; error: string };
 
+export type AllDriversResult = { success: true; items: ApiUser[] } | { success: false; error: string };
+
 /** Filter by user active/inactive/deleted state. Omitting or passing "all" returns everything. */
 export type DriverStatusFilter = "all" | "active" | "inactive" | "deleted";
 
@@ -22,9 +24,16 @@ export type DriverStatusFilter = "all" | "active" | "inactive" | "deleted";
 export type DriverAssignedFilter = "all" | "assigned" | "unassigned";
 
 export interface DriverFilters {
-  search?:   string;
-  status?:   DriverStatusFilter;
+  search?: string;
+  status?: DriverStatusFilter;
   assigned?: DriverAssignedFilter;
+  /**
+   * Active journey = status ∈ DRAFT, SCHEDULED, IN_PROGRESS.
+   * `true` — only drivers with at least one active journey.
+   * `false` — only drivers with no active journey.
+   * Omit — no filter.
+   */
+  activeJourney?: boolean;
 }
 
 // ─── API call ─────────────────────────────────────────────────────────────────
@@ -57,6 +66,8 @@ export async function getCompanyDrivers(
     if (filters.assigned && filters.assigned !== "all")
       params.assigned = filters.assigned === "assigned"; // true | false
 
+    if (filters.activeJourney !== undefined) params.activeJourney = filters.activeJourney;
+
     const { data } = await apiClient.get<PaginatedDrivers>(
       `/users/company/${companyId}/drivers`,
       { params },
@@ -71,4 +82,28 @@ export async function getCompanyDrivers(
     }
     return { success: false, error: "Unexpected error." };
   }
+}
+
+/**
+ * Fetches every page of GET /users/company/{companyId}/drivers for the given filters.
+ * Use for directory-sized lists (e.g. “drivers free for a new journey”).
+ */
+export async function getAllCompanyDrivers(
+  companyId: string,
+  filters: DriverFilters = {},
+  pageSize = 100,
+): Promise<AllDriversResult> {
+  const all: ApiUser[] = [];
+  let page = 0;
+  let totalPages = 1;
+
+  while (page < totalPages) {
+    const res = await getCompanyDrivers(companyId, page, pageSize, filters);
+    if (!res.success) return { success: false, error: res.error };
+    all.push(...res.data.items);
+    totalPages = res.data.totalPages;
+    page += 1;
+  }
+
+  return { success: true, items: all };
 }

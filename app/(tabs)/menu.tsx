@@ -2,7 +2,6 @@ import { useRouter } from "expo-router";
 import {
   BarChart3,
   BriefcaseBusiness,
-  ChevronRight,
   CreditCard,
   FileText,
   Map,
@@ -24,6 +23,8 @@ import { useTheme } from "@/context/ThemeContext";
 
 type Action =
   | "journeys"
+  | "drivers"
+  | "liabilities"
   | "location"
   | "boss-location"
   | "vehicle-parts"
@@ -42,7 +43,7 @@ const DRIVER_ITEMS: MenuItem[] = [
   { key: "journeys",     icon: Route,            accent: "#F97316", action: "journeys",     labelKey: "menu.items.journeys" },
   { key: "expenses",     icon: CreditCard,       accent: "#22C55E", action: "coming-soon",  labelKey: "menu.items.expenses" },
   { key: "liveLocation", icon: MapPinned,        accent: "#0EA5E9", action: "location",     labelKey: "menu.items.liveLocation" },
-  { key: "burden",       icon: BriefcaseBusiness,accent: "#A855F7", action: "coming-soon",  labelKey: "menu.items.burden" },
+  { key: "burden",       icon: BriefcaseBusiness,accent: "#A855F7", action: "liabilities",  labelKey: "menu.items.burden" },
   { key: "documents",    icon: FileText,         accent: "#F59E0B", action: "coming-soon",  labelKey: "menu.items.documents" },
   { key: "safety",       icon: ShieldCheck,      accent: "#EF4444", action: "coming-soon",  labelKey: "menu.items.safety" },
 ];
@@ -50,11 +51,11 @@ const DRIVER_ITEMS: MenuItem[] = [
 const BOSS_ITEMS: MenuItem[] = [
   { key: "fleetMap",      icon: Map,              accent: "#0EA5E9", action: "boss-location",  labelKey: "menu.boss_items.fleetMap" },
   { key: "allJourneys",   icon: Route,            accent: "#F97316", action: "journeys",        labelKey: "menu.boss_items.allJourneys" },
-  { key: "drivers",       icon: Users,            accent: "#22C55E", action: "coming-soon",     labelKey: "menu.boss_items.drivers" },
+  { key: "drivers",       icon: Users,            accent: "#22C55E", action: "drivers",          labelKey: "menu.boss_items.drivers" },
   { key: "vehicles",      icon: Truck,            accent: "#3B82F6", action: "vehicles",        labelKey: "menu.boss_items.vehicles" },
   { key: "vehicleParts",  icon: Truck,            accent: "#F97316", action: "vehicle-parts",   labelKey: "menu.boss_items.vehicleParts" },
   { key: "reports",       icon: BarChart3,        accent: "#8B5CF6", action: "coming-soon",     labelKey: "menu.boss_items.reports" },
-  { key: "finance",       icon: CreditCard,       accent: "#F59E0B", action: "coming-soon",     labelKey: "menu.boss_items.finance" },
+  { key: "finance",       icon: CreditCard,       accent: "#F59E0B", action: "liabilities",     labelKey: "menu.boss_items.finance" },
   { key: "settings",      icon: Settings,         accent: "#64748B", action: "coming-soon",     labelKey: "menu.boss_items.settings" },
 ];
 
@@ -63,18 +64,26 @@ const BOSS_ITEMS: MenuItem[] = [
 export default function MenuScreen() {
   const { colors, isDark } = useTheme();
   const { t } = useI18n();
-  const { isOwner } = useAuth();
+  const { isOwner, user } = useAuth();
   const router = useRouter();
   const c = colors;
 
   const items = isOwner ? BOSS_ITEMS : DRIVER_ITEMS;
 
   const handlePress = (action: Action) => {
-    if (action === "journeys")      { router.push("/(tabs)/journeys");       return; }
+    if (action === "journeys")      { router.push("/journeys-screen");        return; }
+    if (action === "drivers")       {
+      router.push({
+        pathname: "/drivers",
+        params: { companyId: user?.companyId ?? "" },
+      });
+      return;
+    }
     if (action === "location")      { router.push("/(tabs)/location");       return; }
     if (action === "boss-location") { router.push("/(tabs)/boss-location");  return; }
     if (action === "vehicle-parts") { router.push("/vehicle-parts");         return; }
     if (action === "vehicles")      { router.push("/vehicles");              return; }
+    if (action === "liabilities")   { router.push("/liabilities");           return; }
     // coming-soon → do nothing (badge shown)
   };
 
@@ -104,41 +113,24 @@ export default function MenuScreen() {
         </View>
 
         {/* Items grid */}
-        <View style={styles.section}>
+        <View style={styles.grid}>
           {items.map(({ key, icon: Icon, accent, action, labelKey }) => {
-            const isActive = action !== "coming-soon";
             return (
               <TouchableOpacity
                 key={key}
-                activeOpacity={isActive ? 0.82 : 0.6}
+                activeOpacity={0.82}
                 onPress={() => handlePress(action)}
                 style={[
-                  styles.menuItem,
+                  styles.menuCard,
                   { backgroundColor: isDark ? c.surface : "#FFFFFF", borderColor: c.border },
                 ]}
               >
-                <View style={styles.menuLeft}>
-                  <View style={[styles.iconWrap, { backgroundColor: `${accent}18` }]}>
-                    <Icon size={20} color={accent} strokeWidth={2} />
-                  </View>
-                  <View style={styles.menuTextWrap}>
-                    <Text style={[styles.menuTitle, { color: c.textPrimary }]}>
-                      {t(`${labelKey}.title`)}
-                    </Text>
-                    <Text style={[styles.menuDescription, { color: c.textSecondary }]}>
-                      {t(`${labelKey}.description`)}
-                    </Text>
-                  </View>
+                <View style={[styles.iconWrap, { backgroundColor: `${accent}18` }]}>
+                  <Icon size={22} color={accent} strokeWidth={2} />
                 </View>
-
-                <View style={styles.menuRight}>
-                  {!isActive ? (
-                    <Text style={[styles.badge, { color: c.textMuted, borderColor: c.border }]}>
-                      {t("menu.coming_soon")}
-                    </Text>
-                  ) : null}
-                  <ChevronRight size={18} color={isActive ? c.textMuted : c.border} strokeWidth={2} />
-                </View>
+                <Text style={[styles.menuTitle, { color: c.textPrimary }]} numberOfLines={2}>
+                  {t(`${labelKey}.title`)}
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -175,29 +167,21 @@ const styles = StyleSheet.create({
   },
   highlightTitle: { fontSize: 18, fontFamily: "Poppins-SemiBold", marginBottom: 6 },
   highlightText: { fontSize: 13, fontFamily: "SpaceGrotesk-Regular", lineHeight: 20 },
-  section: { gap: 12 },
-  menuItem: {
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+  },
+  menuCard: {
+    width: "48%",
     borderWidth: 1,
     borderRadius: 18,
     padding: 16,
-    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
+    minHeight: 118,
+    gap: 10,
   },
-  menuLeft: { flexDirection: "row", alignItems: "center", flex: 1, gap: 14 },
-  iconWrap: { width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  menuTextWrap: { flex: 1, gap: 4 },
-  menuTitle: { fontSize: 15, fontFamily: "Poppins-SemiBold" },
-  menuDescription: { fontSize: 12, fontFamily: "SpaceGrotesk-Regular", lineHeight: 18 },
-  menuRight: { flexDirection: "row", alignItems: "center", gap: 10, marginLeft: 12 },
-  badge: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    fontSize: 11,
-    fontFamily: "SpaceGrotesk-Medium",
-    textTransform: "uppercase",
-    overflow: "hidden",
-  },
+  iconWrap: { width: 50, height: 50, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  menuTitle: { fontSize: 14, fontFamily: "Poppins-SemiBold", textAlign: "center" },
 });

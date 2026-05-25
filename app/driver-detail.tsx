@@ -1,4 +1,4 @@
-import { resolveUrl } from "@/api/config";
+import { resolveDriverDocumentFileUrl, resolveUrl } from "@/api/config";
 import {
   type DriverDocument,
   type FullAssignment,
@@ -7,8 +7,16 @@ import {
   activateDriver,
   deactivateDriver,
   deleteDriver,
+  deleteDriverDocument,
+  deleteDriverDocumentFile,
   getDriverFullProfile,
+  normalizeDriverDocumentFiles,
+  type PatchDriverProfilePayload,
+  patchDriverProfile,
+  upsertDriverDetails,
+  uploadDriverDocuments,
 } from "@/api/driver-detail";
+import { type FileEntry } from "@/api/register-driver";
 import { getVehiclePartHistory, type VehiclePartHistoryEntry } from "@/api/vehicle-parts";
 import {
   type Vehicle,
@@ -22,10 +30,14 @@ import {
   unassignDriverFromVehicle,
 } from "@/api/vehicles";
 import AuthImage from "@/components/AuthImage";
+import FilePreviewModal from "@/components/FilePreviewModal";
 import ImagePreviewModal from "@/components/ImagePreviewModal";
 import TimelineHistoryModal, { type TimelineHistoryRow } from "@/components/TimelineHistoryModal";
 import { useTheme } from "@/context/ThemeContext";
+import * as DocumentPicker from "expo-document-picker";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   AlertCircle,
@@ -34,12 +46,14 @@ import {
   Car,
   CheckCircle2,
   CreditCard,
-  ExternalLink,
   FileText,
   Fingerprint,
   History,
   Mail,
+  Paperclip,
+  Pencil,
   Phone,
+  Plus,
   StickyNote,
   Truck,
   User,
@@ -58,8 +72,9 @@ import {
   Alert,
   Animated,
   Dimensions,
-  Linking,
+  Keyboard,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -70,7 +85,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const TABS = ["Info", "Documents", "Assignment"] as const;
 type Tab = (typeof TABS)[number];
 
@@ -78,6 +93,14 @@ type Tab = (typeof TABS)[number];
 
 function isImage(url: string) {
   return /\.(jpe?g|png|gif|webp)$/i.test(url);
+}
+
+function uid() {
+  return Math.random().toString(36).slice(2);
+}
+
+function isImageMime(mime: string) {
+  return mime.startsWith("image/");
 }
 
 function formatDate(iso: string) {
@@ -177,7 +200,21 @@ function SectionCard({
   headerAccessory?: React.ReactNode;
   onCardPress?: () => void;
 }) {
-  const cardSurface = [s.card, { backgroundColor: isDark ? c.surface : "#FFF", borderColor: c.border }];
+  const cardSurface = [
+    s.card,
+    {
+      backgroundColor: isDark ? c.surface : "#FFF",
+      borderColor: c.border,
+      ...(Platform.OS === "ios"
+        ? {
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 8 },
+            shadowOpacity: isDark ? 0.35 : 0.06,
+            shadowRadius: 16,
+          }
+        : { elevation: 4 }),
+    },
+  ];
 
   return (
     <View style={s.sectionWrap}>
@@ -199,23 +236,50 @@ function SectionCard({
   );
 }
 
+function normalizeDocCardFiles(doc: DriverDocument | VehicleDocument): Array<{ id?: string; url: string }> {
+  return normalizeDriverDocumentFiles(doc as DriverDocument);
+}
+
 function DocCard({
   doc,
   c,
   isDark,
   onImagePress,
+  onFilePress,
+  driverMode,
+  onDeleteDocument,
+  onDeleteFile,
+  deletingDocument,
+  deletingFileId,
 }: {
   doc: DriverDocument | VehicleDocument;
   c: C;
   isDark: boolean;
   onImagePress: (images: string[], index: number) => void;
+  onFilePress: (url: string) => void;
+  /** Driver docs: new `files[]` + delete APIs */
+  driverMode?: boolean;
+  onDeleteDocument?: () => void;
+  onDeleteFile?: (fileId: string) => void;
+  deletingDocument?: boolean;
+  deletingFileId?: string | null;
 }) {
-  const images = doc.fileUrls.filter(isImage).map((u) => resolveUrl(u)).filter(Boolean) as string[];
-  const others = doc.fileUrls.filter((u) => !isImage(u));
+  const entries = normalizeDocCardFiles(doc);
+  const resolveOne = (raw: string) =>
+    driverMode ? resolveDriverDocumentFileUrl(raw) ?? raw : resolveUrl(raw) ?? raw;
+
+  const imageEntries = entries.filter((e) => isImage(e.url));
+  const imageResolvedList = imageEntries.map((e) => resolveOne(e.url));
+  let imgCounter = 0;
+  const galleryIndexAt = entries.map((e) => {
+    if (!isImage(e.url)) return -1;
+    const gi = imgCounter;
+    imgCounter += 1;
+    return gi;
+  });
 
   return (
     <View style={[s.docCard, { backgroundColor: isDark ? c.surface : "#FFF", borderColor: c.border }]}>
-      {/* ── Header ── */}
       <View style={s.docHeader}>
         <View style={[s.docIconBox, { backgroundColor: "#3B82F618" }]}>
           <FileText size={16} color="#3B82F6" strokeWidth={2} />
@@ -223,50 +287,91 @@ function DocCard({
         <View style={{ flex: 1 }}>
           <Text style={[s.docName, { color: c.textPrimary }]}>{doc.name}</Text>
           <Text style={[s.docCount, { color: c.textMuted }]}>
-            {doc.fileUrls.length} file{doc.fileUrls.length !== 1 ? "s" : ""}
+            {entries.length} file{entries.length !== 1 ? "s" : ""}
           </Text>
         </View>
+        {driverMode && onDeleteDocument ? (
+          <TouchableOpacity
+            onPress={onDeleteDocument}
+            disabled={deletingDocument}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={{ padding: 4 }}
+          >
+            {deletingDocument ? (
+              <ActivityIndicator size="small" color={c.danger} />
+            ) : (
+              <Trash2 size={18} color={c.danger} strokeWidth={2} />
+            )}
+          </TouchableOpacity>
+        ) : null}
       </View>
 
-      {/* ── Image thumbnails ── */}
-      {images.length > 0 && (
+      {entries.length > 0 && (
         <View style={s.thumbRow}>
-          {images.map((uri, i) => (
-            <TouchableOpacity
-              key={i}
-              onPress={() => onImagePress(images, i)}
-              activeOpacity={0.82}
-              style={s.thumbWrap}
-            >
-              <AuthImage source={{ uri }} style={s.thumb} contentFit="cover" />
-              {/* dim overlay on non-first when there are many */}
-              {images.length > 3 && i === 2 && (
-                <View style={s.thumbMore}>
-                  <Text style={s.thumbMoreText}>+{images.length - 2}</Text>
+          {entries.map((e, i) => {
+            const resolved = resolveOne(e.url);
+            if (isImage(e.url)) {
+              const gi = galleryIndexAt[i]!;
+              const uri = resolved;
+              return (
+                <View key={e.id ?? `img-${i}`} style={s.thumbWrapOuter}>
+                  <TouchableOpacity
+                    onPress={() => onImagePress(imageResolvedList, gi)}
+                    activeOpacity={0.82}
+                    style={s.thumbWrap}
+                  >
+                    <AuthImage source={{ uri }} style={s.thumb} contentFit="cover" />
+                    {imageEntries.length > 3 && gi === 2 && (
+                      <View style={s.thumbMore}>
+                        <Text style={s.thumbMoreText}>+{imageEntries.length - 2}</Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                  {driverMode && e.id && onDeleteFile ? (
+                    <TouchableOpacity
+                      style={[s.fileDeleteFab, { backgroundColor: c.surface, borderColor: c.border }]}
+                      onPress={() => onDeleteFile(e.id!)}
+                      disabled={deletingFileId === e.id}
+                      hitSlop={{ top: 6, left: 6, right: 6, bottom: 6 }}
+                    >
+                      {deletingFileId === e.id ? (
+                        <ActivityIndicator size={11} color={c.danger} />
+                      ) : (
+                        <Trash2 size={12} color={c.danger} strokeWidth={2.2} />
+                      )}
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
-              )}
-            </TouchableOpacity>
-          ))}
+              );
+            }
+            return (
+              <View key={e.id ?? `f-${i}`} style={s.thumbWrapOuter}>
+                <TouchableOpacity
+                  onPress={() => onFilePress(resolved)}
+                  activeOpacity={0.82}
+                  style={[s.fileThumb, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                >
+                  <FileText size={24} color="#3B82F6" strokeWidth={2} />
+                </TouchableOpacity>
+                {driverMode && e.id && onDeleteFile ? (
+                  <TouchableOpacity
+                    style={[s.fileDeleteFab, { backgroundColor: c.surface, borderColor: c.border }]}
+                    onPress={() => onDeleteFile(e.id!)}
+                    disabled={deletingFileId === e.id}
+                    hitSlop={{ top: 6, left: 6, right: 6, bottom: 6 }}
+                  >
+                    {deletingFileId === e.id ? (
+                      <ActivityIndicator size={11} color={c.danger} />
+                    ) : (
+                      <Trash2 size={12} color={c.danger} strokeWidth={2.2} />
+                    )}
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            );
+          })}
         </View>
       )}
-
-      {/* ── Non-image files ── */}
-      {others.map((url, i) => {
-        const resolved = resolveUrl(url) ?? url;
-        return (
-          <TouchableOpacity
-            key={i}
-            onPress={() => Linking.openURL(resolved)}
-            style={[s.fileRow, { borderTopColor: c.border }]}
-          >
-            <FileText size={13} color="#3B82F6" strokeWidth={2} />
-            <Text style={[s.fileName, { color: "#3B82F6" }]} numberOfLines={1}>
-              {url.split("/").pop()}
-            </Text>
-            <ExternalLink size={12} color={c.textMuted} strokeWidth={2} />
-          </TouchableOpacity>
-        );
-      })}
     </View>
   );
 }
@@ -276,6 +381,7 @@ function VehicleCard({
   c,
   isDark,
   onImagePress,
+  onFilePress,
   onHorseHistoryPress,
   onTrailerHistoryPress,
 }: {
@@ -283,6 +389,7 @@ function VehicleCard({
   c: C;
   isDark: boolean;
   onImagePress: (images: string[], index: number) => void;
+  onFilePress: (url: string) => void;
   onHorseHistoryPress?: () => void;
   onTrailerHistoryPress?: () => void;
 }) {
@@ -322,7 +429,7 @@ function VehicleCard({
         <SectionCard title="Horse Documents" accent="#22C55E" c={c} isDark={isDark}>
           <View style={s.docList}>
             {v.horse.documents.map((d) => (
-              <DocCard key={d.id} doc={d} c={c} isDark={isDark} onImagePress={onImagePress} />
+              <DocCard key={d.id} doc={d} c={c} isDark={isDark} onImagePress={onImagePress} onFilePress={onFilePress} />
             ))}
           </View>
         </SectionCard>
@@ -351,7 +458,7 @@ function VehicleCard({
         <SectionCard title="Trailer Documents" accent="#A855F7" c={c} isDark={isDark}>
           <View style={s.docList}>
             {v.trailer.documents.map((d) => (
-              <DocCard key={d.id} doc={d} c={c} isDark={isDark} onImagePress={onImagePress} />
+              <DocCard key={d.id} doc={d} c={c} isDark={isDark} onImagePress={onImagePress} onFilePress={onFilePress} />
             ))}
           </View>
         </SectionCard>
@@ -771,8 +878,11 @@ const am = StyleSheet.create({
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
-const BANNER_HEIGHT = 180;
-const AVATAR_SIZE   = 88;
+const BANNER_HEIGHT = 208;
+const AVATAR_LARGE = 96;
+const AVATAR_SMALL = 36;
+const COLLAPSE_RANGE = 155;
+const TAB_BODY_MIN = Math.min(SCREEN_HEIGHT * 0.5, 520);
 
 export default function DriverDetailScreen() {
   const { colors, isDark } = useTheme();
@@ -780,12 +890,15 @@ export default function DriverDetailScreen() {
   const insets   = useSafeAreaInsets();
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const c = colors;
+  /** Matches floating header / backdrop so sticky tabs pin below it, not under it */
+  const floatingHeaderHeight = insets.top + 52;
 
   const [profile, setProfile] = useState<FullDriverProfile | null>(null);
   const [loading, setLoading]  = useState(true);
   const [error, setError]      = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("Info");
   const [preview, setPreview]  = useState<{ images: string[]; index: number } | null>(null);
+  const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
   const [toggling,  setToggling]  = useState(false);
   const [deleting,  setDeleting]  = useState(false);
   const [assignModalVisible, setAssignModalVisible] = useState(false);
@@ -797,6 +910,94 @@ export default function DriverDetailScreen() {
     rows: TimelineHistoryRow[];
   }>({ visible: false, title: "", loading: false, error: null, rows: [] });
   const [unassigningVehicle, setUnassigningVehicle] = useState(false);
+
+  const [detailForm, setDetailForm] = useState({
+    licenseNumber: "",
+    nationalId: "",
+    notes: "",
+  });
+  const [detailsSaving, setDetailsSaving] = useState(false);
+  const [docDrafts, setDocDrafts] = useState<Array<{ id: string; name: string; files: FileEntry[] }>>([]);
+  const [uploadingDocId, setUploadingDocId] = useState<string | null>(null);
+  const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
+  const [deletingFileIdState, setDeletingFileIdState] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({
+    fullName: "",
+    phoneNumber: "",
+    email: "",
+    licenseNumber: "",
+    nationalId: "",
+    notes: "",
+    password: "",
+  });
+  const [pendingAvatar, setPendingAvatar] = useState<FileEntry | null>(null);
+  const [clearAvatarNextSave, setClearAvatarNextSave] = useState(false);
+  const [patchingProfile, setPatchingProfile] = useState(false);
+  const [editProfileModalVisible, setEditProfileModalVisible] = useState(false);
+  const [editProfileKeyboardInset, setEditProfileKeyboardInset] = useState(0);
+  const editProfileScrollRef = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    if (!editProfileModalVisible) {
+      setEditProfileKeyboardInset(0);
+      return;
+    }
+    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const onShow = Keyboard.addListener(showEvt, (e) => {
+      const h = e.endCoordinates?.height ?? 0;
+      setEditProfileKeyboardInset(h);
+      requestAnimationFrame(() => {
+        setTimeout(() => editProfileScrollRef.current?.scrollToEnd({ animated: true }), 100);
+      });
+    });
+    const onHide = Keyboard.addListener(hideEvt, () => setEditProfileKeyboardInset(0));
+    return () => {
+      onShow.remove();
+      onHide.remove();
+    };
+  }, [editProfileModalVisible]);
+
+  useEffect(() => {
+    setDocDrafts([]);
+    setDetailForm({ licenseNumber: "", nationalId: "", notes: "" });
+  }, [userId]);
+
+  useEffect(() => {
+    if (!profile) return;
+    setEditForm({
+      fullName: profile.fullName,
+      phoneNumber: profile.phoneNumber ?? "",
+      email: profile.email ?? "",
+      licenseNumber: profile.driverDetails?.licenseNumber ?? "",
+      nationalId: profile.driverDetails?.nationalId ?? "",
+      notes: profile.driverDetails?.notes ?? "",
+      password: "",
+    });
+    setPendingAvatar(null);
+    setClearAvatarNextSave(false);
+  }, [profile]);
+
+  const openEditProfileModal = () => {
+    if (profile) {
+      setEditForm({
+        fullName: profile.fullName,
+        phoneNumber: profile.phoneNumber ?? "",
+        email: profile.email ?? "",
+        licenseNumber: profile.driverDetails?.licenseNumber ?? "",
+        nationalId: profile.driverDetails?.nationalId ?? "",
+        notes: profile.driverDetails?.notes ?? "",
+        password: "",
+      });
+      setPendingAvatar(null);
+      setClearAvatarNextSave(false);
+    }
+    setEditProfileModalVisible(true);
+  };
+
+  const closeEditProfileModal = () => {
+    setEditProfileModalVisible(false);
+  };
 
   const handleDelete = () => {
     Alert.alert(
@@ -852,8 +1053,51 @@ export default function DriverDetailScreen() {
     ]);
   };
 
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const mainScrollRef = useRef<Animated.ScrollView | null>(null);
   const indicatorX = useRef(new Animated.Value(0)).current;
   const tabWidth    = SCREEN_WIDTH / TABS.length;
+
+  const headerBgOpacity = scrollY.interpolate({
+    inputRange: [24, 88],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const compactTitleOpacity = scrollY.interpolate({
+    inputRange: [40, 100],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const heroMetaOpacity = scrollY.interpolate({
+    inputRange: [0, 72],
+    outputRange: [1, 0],
+    extrapolate: "clamp",
+  });
+  const heroAvatarOpacity = scrollY.interpolate({
+    inputRange: [0, 48, 96],
+    outputRange: [1, 0.4, 0],
+    extrapolate: "clamp",
+  });
+  const compactAvatarOpacity = scrollY.interpolate({
+    inputRange: [64, 108],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const avatarTranslateX = scrollY.interpolate({
+    inputRange: [0, COLLAPSE_RANGE],
+    outputRange: [0, SCREEN_WIDTH * 0.33],
+    extrapolate: "clamp",
+  });
+  const avatarTranslateY = scrollY.interpolate({
+    inputRange: [0, COLLAPSE_RANGE],
+    outputRange: [0, -152],
+    extrapolate: "clamp",
+  });
+  const avatarScale = scrollY.interpolate({
+    inputRange: [0, COLLAPSE_RANGE],
+    outputRange: [1, AVATAR_SMALL / AVATAR_LARGE],
+    extrapolate: "clamp",
+  });
 
   useEffect(() => {
     if (!userId) return;
@@ -862,6 +1106,11 @@ export default function DriverDetailScreen() {
       else setError(res.error);
       setLoading(false);
     });
+  }, [userId]);
+
+  useEffect(() => {
+    scrollY.setValue(0);
+    mainScrollRef.current?.scrollTo?.({ y: 0, animated: false });
   }, [userId]);
 
   const switchTab = (tab: Tab) => {
@@ -875,79 +1124,375 @@ export default function DriverDetailScreen() {
     setActiveTab(tab);
   };
 
+  const refreshProfile = async () => {
+    if (!userId) return;
+    const r = await getDriverFullProfile(userId);
+    if (r.success) setProfile(r.data);
+    else Alert.alert("Error", r.error);
+  };
+
+  const confirmDeleteDriverDocument = (doc: { id: string; name: string }) => {
+    if (!userId) return;
+    Alert.alert("Remove document", `Remove "${doc.name}" and all attached files?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          setDeletingDocId(doc.id);
+          const res = await deleteDriverDocument(userId, doc.id);
+          setDeletingDocId(null);
+          if (!res.success) {
+            Alert.alert("Error", res.error);
+            return;
+          }
+          await refreshProfile();
+        },
+      },
+    ]);
+  };
+
+  const confirmDeleteDriverFile = (fileId: string) => {
+    if (!userId) return;
+    Alert.alert(
+      "Remove file",
+      "Remove this file? If it was the last file, the document entry is removed too.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: async () => {
+            setDeletingFileIdState(fileId);
+            const res = await deleteDriverDocumentFile(userId, fileId);
+            setDeletingFileIdState(null);
+            if (!res.success) {
+              Alert.alert("Error", res.error);
+              return;
+            }
+            await refreshProfile();
+          },
+        },
+      ],
+    );
+  };
+
+  const pickAvatarForPatch = async () => {
+    try {
+      const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!granted) {
+        Alert.alert("Permission", "Photo library access is required.");
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: false,
+        quality: 0.85,
+      });
+      if (result.canceled) return;
+      const a = result.assets[0];
+      setPendingAvatar({
+        uri: a.uri,
+        name: a.fileName ?? "avatar.jpg",
+        mimeType: a.mimeType ?? "image/jpeg",
+      });
+      setClearAvatarNextSave(false);
+    } catch {
+      Alert.alert("Error", "Could not open gallery.");
+    }
+  };
+
+  const saveProfilePatch = async () => {
+    if (!userId || !profile) return;
+    setPatchingProfile(true);
+    const payload: PatchDriverProfilePayload = {};
+    const fn = editForm.fullName.trim();
+    const ph = editForm.phoneNumber.trim();
+    const em = editForm.email.trim();
+    if (fn !== (profile.fullName ?? "").trim()) payload.fullName = fn;
+    if (ph !== (profile.phoneNumber ?? "").trim()) payload.phoneNumber = ph;
+    if (em !== (profile.email ?? "").trim()) payload.email = em;
+
+    const lic = editForm.licenseNumber.trim();
+    const nid = editForm.nationalId.trim();
+    const nt = editForm.notes.trim();
+    const cur = profile.driverDetails;
+    const dd: NonNullable<PatchDriverProfilePayload["driverDetails"]> = {};
+    if (lic !== (cur?.licenseNumber ?? "").trim()) dd.licenseNumber = lic;
+    if (nid !== (cur?.nationalId ?? "").trim()) dd.nationalId = nid;
+    if (nt !== (cur?.notes ?? "").trim()) dd.notes = nt;
+    if (Object.keys(dd).length) payload.driverDetails = dd;
+
+    if (editForm.password.trim()) payload.password = editForm.password.trim();
+    if (clearAvatarNextSave && !pendingAvatar) payload.clearAvatar = true;
+
+    const nothingToPatch =
+      Object.keys(payload).length === 0 && !pendingAvatar;
+    if (nothingToPatch) {
+      setPatchingProfile(false);
+      Alert.alert("Nothing to save", "Change a field, choose a new photo, or remove your photo, then save.");
+      return;
+    }
+
+    const res = await patchDriverProfile(userId, payload, pendingAvatar ?? undefined);
+    setPatchingProfile(false);
+    if (!res.success) {
+      Alert.alert("Error", res.error);
+      return;
+    }
+    await refreshProfile();
+    setPendingAvatar(null);
+    setClearAvatarNextSave(false);
+    setEditForm((f) => ({ ...f, password: "" }));
+    setEditProfileModalVisible(false);
+    Alert.alert("Saved", "Profile updated.");
+  };
+
+  const saveDriverDetails = async () => {
+    if (!userId) return;
+    const licenseNumber = detailForm.licenseNumber.trim();
+    const nationalId = detailForm.nationalId.trim();
+    const notes = detailForm.notes.trim();
+    if (!licenseNumber || !nationalId) {
+      Alert.alert("Required", "Enter license number and national ID.");
+      return;
+    }
+    setDetailsSaving(true);
+    const res = await upsertDriverDetails({
+      userId,
+      licenseNumber,
+      nationalId,
+      notes,
+    });
+    setDetailsSaving(false);
+    if (!res.success) {
+      Alert.alert("Error", res.error);
+      return;
+    }
+    if (res.data?.id) {
+      setProfile((prev) => (prev ? { ...prev, driverDetails: res.data! } : prev));
+    } else {
+      await refreshProfile();
+    }
+  };
+
+  const addDocDraft = () => {
+    setDocDrafts((rows) => [...rows, { id: uid(), name: "", files: [] }]);
+  };
+
+  const removeDocDraft = (id: string) => {
+    setDocDrafts((rows) => rows.filter((d) => d.id !== id));
+  };
+
+  const updateDocDraftName = (id: string, name: string) => {
+    setDocDrafts((rows) => rows.map((d) => (d.id === id ? { ...d, name } : d)));
+  };
+
+  const appendDocDraftFiles = (docId: string, picked: FileEntry[]) => {
+    setDocDrafts((rows) =>
+      rows.map((d) => (d.id === docId ? { ...d, files: [...d.files, ...picked] } : d)),
+    );
+  };
+
+  const removeDocDraftFile = (docId: string, fileIndex: number) => {
+    setDocDrafts((rows) =>
+      rows.map((d) =>
+        d.id === docId ? { ...d, files: d.files.filter((_, i) => i !== fileIndex) } : d,
+      ),
+    );
+  };
+
+  const showDocFilePicker = (docId: string) => {
+    Alert.alert("Add files", "Choose source", [
+      { text: "Take a photo", onPress: () => pickDocFilesFromCamera(docId) },
+      { text: "Gallery", onPress: () => pickDocFilesFromGallery(docId) },
+      { text: "Browse files", onPress: () => pickDocFilesFromBrowser(docId) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const pickDocFilesFromGallery = async (docId: string) => {
+    await new Promise((r) => setTimeout(r, 100));
+    try {
+      const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!granted) {
+        Alert.alert("Permission", "Photo library access is required.");
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: true,
+        quality: 0.85,
+      });
+      if (res.canceled) return;
+      appendDocDraftFiles(
+        docId,
+        res.assets.map((a) => ({
+          uri: a.uri,
+          name: a.fileName ?? `img-${uid()}.jpg`,
+          mimeType: a.mimeType ?? "image/jpeg",
+        })),
+      );
+    } catch {
+      Alert.alert("Error", "Could not open gallery.");
+    }
+  };
+
+  const pickDocFilesFromCamera = async (docId: string) => {
+    await new Promise((r) => setTimeout(r, 100));
+    try {
+      const { granted } = await ImagePicker.requestCameraPermissionsAsync();
+      if (!granted) {
+        Alert.alert("Permission", "Camera access is required.");
+        return;
+      }
+      const res = await ImagePicker.launchCameraAsync({ quality: 0.85 });
+      if (res.canceled) return;
+      const a = res.assets[0];
+      appendDocDraftFiles(docId, [
+        { uri: a.uri, name: a.fileName ?? `photo-${uid()}.jpg`, mimeType: a.mimeType ?? "image/jpeg" },
+      ]);
+    } catch {
+      Alert.alert("Error", "Could not open camera.");
+    }
+  };
+
+  const pickDocFilesFromBrowser = async (docId: string) => {
+    await new Promise((r) => setTimeout(r, 100));
+    try {
+      const res = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+      if (res.canceled) return;
+      appendDocDraftFiles(
+        docId,
+        res.assets.map((a) => ({
+          uri: a.uri,
+          name: a.name,
+          mimeType: a.mimeType ?? "application/octet-stream",
+        })),
+      );
+    } catch {
+      Alert.alert("Error", "Could not pick files.");
+    }
+  };
+
+  const submitDocDraft = async (driverDetailsId: string | undefined, draft: { id: string; name: string; files: FileEntry[] }) => {
+    if (!driverDetailsId) {
+      Alert.alert("Profile incomplete", "Save driver details first, then upload documents.");
+      return;
+    }
+    const name = draft.name.trim();
+    if (!name) {
+      Alert.alert("Required", "Enter a document name (e.g. Driving license).");
+      return;
+    }
+    if (!draft.files.length) {
+      Alert.alert("Required", "Attach at least one file.");
+      return;
+    }
+    setUploadingDocId(draft.id);
+    const res = await uploadDriverDocuments({
+      driverDetailsId,
+      name,
+      files: draft.files,
+    });
+    setUploadingDocId(null);
+    if (!res.success) {
+      Alert.alert("Error", res.error);
+      return;
+    }
+    removeDocDraft(draft.id);
+    await refreshProfile();
+  };
+
   // ── Hero ─────────────────────────────────────────────────────────────────────
 
   const renderHero = (p: FullDriverProfile) => {
-    const initials    = p.fullName.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2);
+    const initials = p.fullName
+      .split(" ")
+      .map((w) => w[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2);
     const hasAssignment = !!p.currentAssignment;
+    const resolvedAvatar = resolveUrl(p.avatarUrl);
 
     return (
-      <View style={s.heroContainer}>
-        {/* Gradient banner */}
+      <View style={s.heroScrollSection}>
         <LinearGradient
-          colors={["#0F172A", "#1E3A5F"]}
+          colors={["#0B1220", "#142F55", "#1D4A7A"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={[s.heroBanner, { paddingTop: insets.top + 4 }]}
+          style={s.heroBanner}
+        />
+
+        <Animated.View
+          style={[
+            s.heroAvatarWrap,
+            {
+              borderColor: isDark ? c.surface : "#FFFFFF",
+              opacity: heroAvatarOpacity,
+              transform: [
+                { translateX: avatarTranslateX },
+                { translateY: avatarTranslateY },
+                { scale: avatarScale },
+              ],
+            },
+          ]}
         >
-          {/* Back button inside the banner */}
           <TouchableOpacity
-            onPress={() => router.back()}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={s.heroBack}
+            activeOpacity={p.avatarUrl ? 0.82 : 1}
+            onPress={() => {
+              const uri = resolveUrl(p.avatarUrl);
+              if (uri) setPreview({ images: [uri], index: 0 });
+            }}
+            style={s.heroAvatarBtn}
           >
-            <ArrowLeft size={18} color="#FFFFFF" strokeWidth={2} />
+            {p.avatarUrl ? (
+              <AuthImage source={{ uri: resolvedAvatar }} style={s.heroAvatar} contentFit="cover" />
+            ) : (
+              <View style={[s.heroAvatarFallback, { backgroundColor: c.primary }]}>
+                <Text style={s.heroInitials}>{initials}</Text>
+              </View>
+            )}
           </TouchableOpacity>
-        </LinearGradient>
+        </Animated.View>
 
-        {/* Avatar sits at the junction of banner ↔ surface */}
-        <TouchableOpacity
-          activeOpacity={p.avatarUrl ? 0.8 : 1}
-          onPress={() => {
-            const uri = resolveUrl(p.avatarUrl);
-            if (uri) setPreview({ images: [uri], index: 0 });
-          }}
-          style={[s.heroAvatarWrap, { borderColor: isDark ? c.surface : "#FFFFFF" }]}
+        <View
+          style={[
+            s.heroLower,
+            {
+              backgroundColor: c.surface,
+              ...(Platform.OS === "android" ? { elevation: 6 } : {}),
+            },
+          ]}
         >
-          {p.avatarUrl ? (
-            <AuthImage
-              source={{ uri: resolveUrl(p.avatarUrl) }}
-              style={s.heroAvatar}
-              contentFit="cover"
-            />
-          ) : (
-            <View style={[s.heroAvatarFallback, { backgroundColor: c.primary }]}>
-              <Text style={s.heroInitials}>{initials}</Text>
+          <Animated.View style={[s.heroMeta, { opacity: heroMetaOpacity }]}>
+            <Text style={[s.heroName, { color: c.textPrimary }]}>{p.fullName}</Text>
+            <Text style={[s.heroUsername, { color: c.textMuted }]}>@{p.username}</Text>
+            <View style={s.heroBadges}>
+              <View style={[s.statusBadge, { backgroundColor: hasAssignment ? "#3B82F618" : "#64748B18" }]}>
+                {hasAssignment ? (
+                  <Truck size={10} color="#3B82F6" strokeWidth={2.5} />
+                ) : (
+                  <CheckCircle2 size={10} color="#64748B" strokeWidth={2.5} />
+                )}
+                <Text style={[s.statusText, { color: hasAssignment ? "#3B82F6" : "#64748B" }]}>
+                  {hasAssignment ? "Assigned" : "Unassigned"}
+                </Text>
+              </View>
+              <View style={[s.statusBadge, { backgroundColor: p.active ? "#22C55E18" : "#EF444418" }]}>
+                {p.active ? (
+                  <CheckCircle2 size={10} color="#22C55E" strokeWidth={2.5} />
+                ) : (
+                  <XCircle size={10} color="#EF4444" strokeWidth={2.5} />
+                )}
+                <Text style={[s.statusText, { color: p.active ? "#22C55E" : "#EF4444" }]}>
+                  {p.active ? "Active" : "Inactive"}
+                </Text>
+              </View>
             </View>
-          )}
-        </TouchableOpacity>
+          </Animated.View>
 
-        {/* Name / badges on the surface section */}
-        <View style={[s.heroInfo, { backgroundColor: c.surface }]}>
-          <Text style={[s.heroName, { color: c.textPrimary }]}>{p.fullName}</Text>
-          <Text style={[s.heroUsername, { color: c.textMuted }]}>@{p.username}</Text>
-
-          <View style={s.heroBadges}>
-            <View style={[s.statusBadge, { backgroundColor: hasAssignment ? "#3B82F618" : "#64748B18" }]}>
-              {hasAssignment
-                ? <Truck size={10} color="#3B82F6" strokeWidth={2.5} />
-                : <CheckCircle2 size={10} color="#64748B" strokeWidth={2.5} />}
-              <Text style={[s.statusText, { color: hasAssignment ? "#3B82F6" : "#64748B" }]}>
-                {hasAssignment ? "Assigned" : "Unassigned"}
-              </Text>
-            </View>
-
-            <View style={[s.statusBadge, { backgroundColor: p.active ? "#22C55E18" : "#EF444418" }]}>
-              {p.active
-                ? <CheckCircle2 size={10} color="#22C55E" strokeWidth={2.5} />
-                : <XCircle size={10} color="#EF4444" strokeWidth={2.5} />}
-              <Text style={[s.statusText, { color: p.active ? "#22C55E" : "#EF4444" }]}>
-                {p.active ? "Active" : "Inactive"}
-              </Text>
-            </View>
-          </View>
-
-          {/* Activate / Deactivate + Delete row */}
           <View style={s.heroActions}>
             <TouchableOpacity
               onPress={() => handleToggleActive(p.active)}
@@ -955,8 +1500,10 @@ export default function DriverDetailScreen() {
               activeOpacity={0.82}
               style={[
                 s.toggleBtn,
-                { backgroundColor: p.active ? "#EF444415" : "#22C55E15",
-                  borderColor:      p.active ? "#EF4444"   : "#22C55E" },
+                {
+                  backgroundColor: p.active ? "#EF444415" : "#22C55E15",
+                  borderColor: p.active ? "#EF4444" : "#22C55E",
+                },
               ]}
             >
               {toggling ? (
@@ -977,9 +1524,11 @@ export default function DriverDetailScreen() {
               activeOpacity={0.82}
               style={[s.toggleBtn, s.deleteBtn]}
             >
-              {deleting
-                ? <ActivityIndicator size={13} color="#EF4444" />
-                : <Trash2 size={13} color="#EF4444" strokeWidth={2.5} />}
+              {deleting ? (
+                <ActivityIndicator size={13} color="#EF4444" />
+              ) : (
+                <Trash2 size={13} color="#EF4444" strokeWidth={2.5} />
+              )}
               <Text style={[s.toggleBtnText, { color: "#EF4444" }]}>
                 {deleting ? "Deleting…" : "Delete"}
               </Text>
@@ -993,59 +1542,213 @@ export default function DriverDetailScreen() {
   // ── Tab: Info ────────────────────────────────────────────────────────────────
 
   const renderInfo = (p: FullDriverProfile) => (
-    <ScrollView contentContainerStyle={s.tabContent} showsVerticalScrollIndicator={false}>
-      <SectionCard title="Contact" c={c} isDark={isDark}>
-        <InfoRow icon={Phone} accent="#22C55E" label="Phone"    value={p.phoneNumber} c={c} />
-        <InfoRow icon={Mail}  accent="#3B82F6" label="Email"    value={p.email}       c={c} last />
+    <View style={s.tabContent}>
+      <SectionCard
+        title="Contact"
+        c={c}
+        isDark={isDark}
+        headerAccessory={
+          <TouchableOpacity
+            onPress={openEditProfileModal}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={s.editProfileHeaderBtn}
+            activeOpacity={0.75}
+          >
+            <Pencil size={16} color={c.primary} strokeWidth={2.2} />
+            <Text style={[s.editProfileHeaderBtnText, { color: c.primary }]}>Edit</Text>
+          </TouchableOpacity>
+        }
+      >
+        <InfoRow icon={Phone} accent="#22C55E" label="Phone" value={p.phoneNumber} c={c} />
+        <InfoRow icon={Mail}  accent="#3B82F6" label="Email" value={p.email}       c={c} last />
       </SectionCard>
 
-      {p.driverDetails && (
+      {p.driverDetails ? (
         <SectionCard title="Driver Details" c={c} isDark={isDark}>
           <InfoRow icon={CreditCard}  accent="#F97316" label="License No." value={p.driverDetails.licenseNumber} c={c} />
           <InfoRow icon={Fingerprint} accent="#8B5CF6" label="National ID"  value={p.driverDetails.nationalId}   c={c} />
           <InfoRow icon={StickyNote}  accent="#F59E0B" label="Notes"        value={p.driverDetails.notes}        c={c} last />
+        </SectionCard>
+      ) : (
+        <SectionCard title="Driver Details" c={c} isDark={isDark}>
+          <Text style={[s.docHint, { color: c.textMuted }]}>
+            License and ID were not saved at registration. Tap Edit on Contact or use the Documents tab.
+          </Text>
         </SectionCard>
       )}
 
       <SectionCard title="Company" c={c} isDark={isDark}>
         <InfoRow icon={User} accent="#64748B" label="Company" value={p.companyName} c={c} last />
       </SectionCard>
-    </ScrollView>
+    </View>
   );
 
   // ── Tab: Documents ───────────────────────────────────────────────────────────
 
   const renderDocuments = (p: FullDriverProfile) => (
-    <ScrollView contentContainerStyle={s.tabContent} showsVerticalScrollIndicator={false}>
-      {p.driverDocuments?.length > 0 ? (
+    <View style={s.tabContent}>
+      {!p.driverDetails ? (
+        <View style={[s.uploadCard, { borderColor: c.border, backgroundColor: isDark ? c.surface : "#FFF" }]}>
+          <Text style={[s.uploadCardTitle, { color: c.textPrimary }]}>Driver profile</Text>
+          <Text style={[s.docHint, { color: c.textMuted, marginBottom: 10 }]}>
+            Save license and national ID first. You can upload documents after this step.
+          </Text>
+          <Text style={[s.fieldLabel, { color: c.textSecondary }]}>License number</Text>
+          <TextInput
+            value={detailForm.licenseNumber}
+            onChangeText={(t) => setDetailForm((f) => ({ ...f, licenseNumber: t }))}
+            placeholder="e.g. TZ-DL-9090"
+            placeholderTextColor={c.textMuted}
+            autoCapitalize="characters"
+            style={[s.fieldInput, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+          />
+          <Text style={[s.fieldLabel, { color: c.textSecondary }]}>National ID</Text>
+          <TextInput
+            value={detailForm.nationalId}
+            onChangeText={(t) => setDetailForm((f) => ({ ...f, nationalId: t }))}
+            placeholder="e.g. NIDA-12345"
+            placeholderTextColor={c.textMuted}
+            style={[s.fieldInput, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+          />
+          <Text style={[s.fieldLabel, { color: c.textSecondary }]}>Notes (optional)</Text>
+          <TextInput
+            value={detailForm.notes}
+            onChangeText={(t) => setDetailForm((f) => ({ ...f, notes: t }))}
+            placeholder="Optional notes"
+            placeholderTextColor={c.textMuted}
+            multiline
+            style={[s.fieldInput, s.fieldInputMulti, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+          />
+          <TouchableOpacity
+            style={[s.primaryUploadBtn, { backgroundColor: c.primary }, detailsSaving && { opacity: 0.55 }]}
+            onPress={saveDriverDetails}
+            disabled={detailsSaving}
+            activeOpacity={0.85}
+          >
+            {detailsSaving ? (
+              <ActivityIndicator color="#FFF" size="small" />
+            ) : (
+              <Text style={s.primaryUploadBtnText}>Save driver details</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {p.driverDetails ? (
+        <>
+          <View style={[s.uploadCard, { borderColor: c.border, backgroundColor: isDark ? c.surface : "#FFF" }]}>
+            <Text style={[s.uploadCardTitle, { color: c.textPrimary }]}>Add documents</Text>
+            <Text style={[s.docHint, { color: c.textMuted }]}>
+              Upload files for each document type (same as registration). You can add several entries.
+            </Text>
+            <TouchableOpacity
+              style={[s.outlineBtn, { borderColor: c.primary }]}
+              onPress={addDocDraft}
+              activeOpacity={0.85}
+            >
+              <Plus size={18} color={c.primary} strokeWidth={2} />
+              <Text style={[s.outlineBtnText, { color: c.primary }]}>Add document</Text>
+            </TouchableOpacity>
+
+            {docDrafts.map((draft) => (
+              <View
+                key={draft.id}
+                style={[s.draftCard, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+              >
+                <Text style={[s.fieldLabel, { color: c.textSecondary }]}>Document name</Text>
+                <TextInput
+                  value={draft.name}
+                  onChangeText={(t) => updateDocDraftName(draft.id, t)}
+                  placeholder="e.g. Driving license"
+                  placeholderTextColor={c.textMuted}
+                  style={[s.fieldInput, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surface }]}
+                />
+                <TouchableOpacity
+                  style={[s.attachRow, { borderColor: c.border }]}
+                  onPress={() => showDocFilePicker(draft.id)}
+                  activeOpacity={0.82}
+                >
+                  <Paperclip size={16} color={c.primary} strokeWidth={2} />
+                  <Text style={[s.attachRowText, { color: c.primary }]}>Attach files</Text>
+                </TouchableOpacity>
+                {draft.files.length > 0 && (
+                  <View style={s.draftFiles}>
+                    {draft.files.map((file, fi) => (
+                      <View key={`${file.uri}-${fi}`} style={s.draftFileRow}>
+                        {isImageMime(file.mimeType) ? (
+                          <Image source={{ uri: file.uri }} style={s.draftThumb} contentFit="cover" />
+                        ) : (
+                          <View style={[s.draftFileIcon, { backgroundColor: c.primary + "18" }]}>
+                            <FileText size={14} color={c.primary} strokeWidth={2} />
+                          </View>
+                        )}
+                        <Text style={[s.draftFileName, { color: c.textPrimary }]} numberOfLines={1}>
+                          {file.name}
+                        </Text>
+                        <TouchableOpacity onPress={() => removeDocDraftFile(draft.id, fi)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                          <Trash2 size={16} color={c.danger} strokeWidth={2} />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                <View style={s.draftActions}>
+                  <TouchableOpacity onPress={() => removeDocDraft(draft.id)} disabled={uploadingDocId === draft.id}>
+                    <Text style={{ color: c.textMuted, fontFamily: "SpaceGrotesk-Medium", fontSize: 13 }}>Remove</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[s.smallPrimaryBtn, { backgroundColor: c.primary }, uploadingDocId === draft.id && { opacity: 0.55 }]}
+                    onPress={() => submitDocDraft(p.driverDetails?.id, draft)}
+                    disabled={uploadingDocId === draft.id}
+                  >
+                    {uploadingDocId === draft.id ? (
+                      <ActivityIndicator color="#FFF" size="small" />
+                    ) : (
+                      <Text style={s.smallPrimaryBtnText}>Upload</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
+        </>
+      ) : null}
+
+      {(Array.isArray(p.driverDocuments) ? p.driverDocuments : []).length > 0 ? (
         <View style={s.sectionWrap}>
           <View style={s.sectionHeader}>
             <View style={[s.sectionAccentBar, { backgroundColor: "#3B82F6" }]} />
             <Text style={[s.sectionTitle, { color: c.textMuted }]}>DRIVER DOCUMENTS</Text>
           </View>
           <View style={s.docList}>
-            {p.driverDocuments.map((doc) => (
-              <DocCard key={doc.id} doc={doc} c={c} isDark={isDark} onImagePress={(imgs, idx) => setPreview({ images: imgs, index: idx })} />
+            {(Array.isArray(p.driverDocuments) ? p.driverDocuments : []).map((doc) => (
+              <DocCard
+                key={doc.id}
+                doc={doc}
+                c={c}
+                isDark={isDark}
+                driverMode
+                onImagePress={(imgs, idx) => setPreview({ images: imgs, index: idx })}
+                onFilePress={setFilePreviewUrl}
+                onDeleteDocument={() => confirmDeleteDriverDocument(doc)}
+                onDeleteFile={(fileId) => confirmDeleteDriverFile(fileId)}
+                deletingDocument={deletingDocId === doc.id}
+                deletingFileId={deletingFileIdState}
+              />
             ))}
           </View>
         </View>
-      ) : (
+      ) : p.driverDetails ? (
         <View style={s.empty}>
           <FileText size={44} color={c.textMuted} strokeWidth={1.2} />
-          <Text style={[s.emptyText, { color: c.textMuted }]}>No documents uploaded</Text>
+          <Text style={[s.emptyText, { color: c.textMuted }]}>No documents yet</Text>
+          <Text style={[s.emptySub, { color: c.textMuted }]}>Use &quot;Add document&quot; above to upload.</Text>
         </View>
-      )}
-    </ScrollView>
+      ) : null}
+    </View>
   );
 
   // ── Tab: Assignment ──────────────────────────────────────────────────────────
-
-  const refreshProfile = async () => {
-    if (!userId) return;
-    const r = await getDriverFullProfile(userId);
-    if (r.success) setProfile(r.data);
-    else Alert.alert("Error", r.error);
-  };
 
   const closeTimeline = () =>
     setTimeline((t) => ({ ...t, visible: false }));
@@ -1121,12 +1824,11 @@ export default function DriverDetailScreen() {
   };
 
   const renderAssignment = (p: FullDriverProfile) => (
-    <ScrollView
-      contentContainerStyle={[
+    <View
+      style={[
         s.tabContent,
         !p.currentAssignment && s.tabContentAssignCenter,
       ]}
-      showsVerticalScrollIndicator={false}
     >
       {p.currentAssignment ? (
         <>
@@ -1135,6 +1837,7 @@ export default function DriverDetailScreen() {
             c={c}
             isDark={isDark}
             onImagePress={(imgs, idx) => setPreview({ images: imgs, index: idx })}
+            onFilePress={setFilePreviewUrl}
             onHorseHistoryPress={
               p.currentAssignment.vehicle.horse
                 ? () => openPartHistoryAssignTab(p.currentAssignment!.vehicle.horse!.id, "Horse")
@@ -1212,7 +1915,7 @@ export default function DriverDetailScreen() {
           </TouchableOpacity>
         </View>
       )}
-    </ScrollView>
+    </View>
   );
 
   // ── Render ───────────────────────────────────────────────────────────────────
@@ -1224,12 +1927,12 @@ export default function DriverDetailScreen() {
         <>
           <LinearGradient
             colors={["#0F172A", "#1E3A5F"]}
-            style={[s.heroBanner, { paddingTop: insets.top + 4 }]}
+            style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 20 }}
           >
             <TouchableOpacity
               onPress={() => router.back()}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={s.heroBack}
+              style={s.heroFloatingBack}
             >
               <ArrowLeft size={18} color="#FFFFFF" strokeWidth={2} />
             </TouchableOpacity>
@@ -1243,12 +1946,12 @@ export default function DriverDetailScreen() {
         <>
           <LinearGradient
             colors={["#0F172A", "#1E3A5F"]}
-            style={[s.heroBanner, { paddingTop: insets.top + 4 }]}
+            style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 20 }}
           >
             <TouchableOpacity
               onPress={() => router.back()}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={s.heroBack}
+              style={s.heroFloatingBack}
             >
               <ArrowLeft size={18} color="#FFFFFF" strokeWidth={2} />
             </TouchableOpacity>
@@ -1274,37 +1977,129 @@ export default function DriverDetailScreen() {
           </View>
         </>
       ) : profile ? (
-        <View style={s.body}>
-          {renderHero(profile)}
+        <View style={[s.body, { backgroundColor: c.background }]}>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              s.driverHeaderBackdrop,
+              {
+                height: floatingHeaderHeight,
+                backgroundColor: c.surface,
+                opacity: headerBgOpacity,
+                borderBottomColor: c.border,
+              },
+            ]}
+          />
 
-          {/* Tab bar */}
-          <View style={[s.tabBar, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
-            {TABS.map((tab) => (
+          <View style={[s.driverHeaderOverlay, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
+            <TouchableOpacity
+              onPress={() => router.back()}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              style={s.heroFloatingBack}
+            >
+              <ArrowLeft size={18} color="#FFFFFF" strokeWidth={2} />
+            </TouchableOpacity>
+
+            <Animated.Text
+              numberOfLines={1}
+              style={[s.driverHeaderTitle, { opacity: compactTitleOpacity, color: c.textPrimary }]}
+            >
+              {profile.fullName}
+            </Animated.Text>
+
+            <Animated.View style={{ opacity: compactAvatarOpacity }}>
               <TouchableOpacity
-                key={tab}
-                style={s.tabItem}
-                onPress={() => switchTab(tab)}
-                activeOpacity={0.7}
+                onPress={() => {
+                  const uri = resolveUrl(profile.avatarUrl);
+                  if (uri) setPreview({ images: [uri], index: 0 });
+                }}
+                activeOpacity={0.85}
+                style={[s.compactAvatarRing, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
               >
-                <Text style={[s.tabLabel, { color: activeTab === tab ? c.primary : c.textMuted }]}>
-                  {tab}
-                </Text>
+                {profile.avatarUrl ? (
+                  <AuthImage
+                    source={{ uri: resolveUrl(profile.avatarUrl) }}
+                    style={s.compactAvatarImg}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <View style={[s.compactAvatarFallback, { backgroundColor: c.primary }]}>
+                    <Text style={s.compactAvatarInitials}>
+                      {profile.fullName
+                        .split(" ")
+                        .map((w) => w[0])
+                        .join("")
+                        .toUpperCase()
+                        .slice(0, 2)}
+                    </Text>
+                  </View>
+                )}
               </TouchableOpacity>
-            ))}
-            <Animated.View
-              style={[
-                s.tabIndicator,
-                { backgroundColor: c.primary, width: tabWidth - 32, transform: [{ translateX: indicatorX }] },
-              ]}
-            />
+            </Animated.View>
           </View>
 
-          {/* Tab content */}
-          <View style={s.tabContentWrap}>
-            {activeTab === "Info"       && renderInfo(profile)}
-            {activeTab === "Documents"  && renderDocuments(profile)}
-            {activeTab === "Assignment" && renderAssignment(profile)}
-          </View>
+          <Animated.ScrollView
+            ref={mainScrollRef}
+            showsVerticalScrollIndicator={false}
+            stickyHeaderIndices={[1]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+              useNativeDriver: false,
+            })}
+            scrollEventThrottle={16}
+            contentContainerStyle={{
+              paddingBottom: Math.max(insets.bottom, 12) + 24,
+              flexGrow: 1,
+              width: SCREEN_WIDTH,
+            }}
+          >
+            {renderHero(profile)}
+
+            <View
+              style={[
+                s.tabBar,
+                {
+                  backgroundColor: c.surface,
+                  borderBottomColor: c.border,
+                  paddingTop: floatingHeaderHeight,
+                  marginTop: -floatingHeaderHeight,
+                  zIndex: 20,
+                },
+              ]}
+            >
+              <View style={s.tabBarRow}>
+                {TABS.map((tab) => (
+                  <TouchableOpacity
+                    key={tab}
+                    style={s.tabItem}
+                    onPress={() => switchTab(tab)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[s.tabLabel, { color: activeTab === tab ? c.primary : c.textMuted }]}>
+                      {tab}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Animated.View
+                style={[
+                  s.tabIndicator,
+                  {
+                    backgroundColor: c.primary,
+                    width: tabWidth - 32,
+                    transform: [{ translateX: indicatorX }],
+                  },
+                ]}
+              />
+            </View>
+
+            <View style={{ minHeight: TAB_BODY_MIN, backgroundColor: c.background }}>
+              {activeTab === "Info" && renderInfo(profile)}
+              {activeTab === "Documents" && renderDocuments(profile)}
+              {activeTab === "Assignment" && renderAssignment(profile)}
+            </View>
+          </Animated.ScrollView>
         </View>
       ) : null}
 
@@ -1337,6 +2132,173 @@ export default function DriverDetailScreen() {
         initialIndex={preview?.index ?? 0}
         onClose={() => setPreview(null)}
       />
+      <FilePreviewModal
+        visible={!!filePreviewUrl}
+        url={filePreviewUrl}
+        title="Document Viewer"
+        onClose={() => setFilePreviewUrl(null)}
+      />
+
+      {/* ── Edit profile sheet (~80% height) ───────────────────────────────── */}
+      <Modal
+        visible={!!profile && editProfileModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={closeEditProfileModal}
+      >
+        <View style={s.editProfileModalRoot}>
+          <Pressable style={s.editProfileModalBackdrop} onPress={closeEditProfileModal} />
+          {profile ? (
+            <View
+              style={[
+                s.editProfileModalSheet,
+                {
+                  height: SCREEN_HEIGHT * 0.8,
+                  backgroundColor: isDark ? c.surface : "#FFF",
+                  borderTopColor: c.border,
+                },
+              ]}
+            >
+              <View style={[s.editProfileModalHeader, { borderBottomColor: c.border }]}>
+                <Text style={[s.editProfileModalTitle, { color: c.textPrimary }]}>Edit profile</Text>
+                <TouchableOpacity
+                  onPress={closeEditProfileModal}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                >
+                  <X size={22} color={c.textMuted} strokeWidth={2} />
+                </TouchableOpacity>
+              </View>
+              <ScrollView
+                ref={editProfileScrollRef}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="interactive"
+                showsVerticalScrollIndicator={false}
+                style={{ flex: 1 }}
+                contentContainerStyle={{
+                  paddingHorizontal: 16,
+                  paddingTop: 6,
+                  paddingBottom:
+                    Math.max(insets.bottom, 20) +
+                    56 +
+                    editProfileKeyboardInset +
+                    (Platform.OS === "android" ? 24 : 0),
+                }}
+              >
+                <Text style={[s.fieldLabel, { color: c.textSecondary, marginTop: 0 }]}>Full name</Text>
+                <TextInput
+                  value={editForm.fullName}
+                  onChangeText={(t) => setEditForm((f) => ({ ...f, fullName: t }))}
+                  placeholder="Full name"
+                  placeholderTextColor={c.textMuted}
+                  style={[s.fieldInput, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                />
+                <Text style={[s.fieldLabel, { color: c.textSecondary }]}>Phone</Text>
+                <TextInput
+                  value={editForm.phoneNumber}
+                  onChangeText={(t) => setEditForm((f) => ({ ...f, phoneNumber: t }))}
+                  placeholder="Phone"
+                  placeholderTextColor={c.textMuted}
+                  keyboardType="phone-pad"
+                  style={[s.fieldInput, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                />
+                <Text style={[s.fieldLabel, { color: c.textSecondary }]}>Email</Text>
+                <TextInput
+                  value={editForm.email}
+                  onChangeText={(t) => setEditForm((f) => ({ ...f, email: t }))}
+                  placeholder="Email"
+                  placeholderTextColor={c.textMuted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  style={[s.fieldInput, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                />
+                <Text style={[s.fieldLabel, { color: c.textSecondary }]}>License number</Text>
+                <TextInput
+                  value={editForm.licenseNumber}
+                  onChangeText={(t) => setEditForm((f) => ({ ...f, licenseNumber: t }))}
+                  placeholder="License"
+                  placeholderTextColor={c.textMuted}
+                  style={[s.fieldInput, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                />
+                <Text style={[s.fieldLabel, { color: c.textSecondary }]}>National ID</Text>
+                <TextInput
+                  value={editForm.nationalId}
+                  onChangeText={(t) => setEditForm((f) => ({ ...f, nationalId: t }))}
+                  placeholder="National ID"
+                  placeholderTextColor={c.textMuted}
+                  style={[s.fieldInput, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                />
+                <Text style={[s.fieldLabel, { color: c.textSecondary }]}>Notes</Text>
+                <TextInput
+                  value={editForm.notes}
+                  onChangeText={(t) => setEditForm((f) => ({ ...f, notes: t }))}
+                  placeholder="Notes"
+                  placeholderTextColor={c.textMuted}
+                  multiline
+                  style={[s.fieldInput, s.fieldInputMulti, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                />
+                <Text style={[s.fieldLabel, { color: c.textSecondary }]}>New password (optional)</Text>
+                <TextInput
+                  value={editForm.password}
+                  onChangeText={(t) => setEditForm((f) => ({ ...f, password: t }))}
+                  placeholder="Leave blank to keep current"
+                  placeholderTextColor={c.textMuted}
+                  secureTextEntry
+                  style={[s.fieldInput, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                />
+                <View style={s.editProfilePhotoRow}>
+                  <TouchableOpacity
+                    style={[s.outlineBtnRow, { borderColor: c.border }]}
+                    onPress={pickAvatarForPatch}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={[s.outlineBtnRowText, { color: c.primary }]} numberOfLines={2}>
+                      Choose new photo
+                    </Text>
+                  </TouchableOpacity>
+                  {profile.avatarUrl ? (
+                    <TouchableOpacity
+                      style={[s.outlineBtnRow, { borderColor: c.danger }]}
+                      onPress={() => {
+                        setClearAvatarNextSave(true);
+                        setPendingAvatar(null);
+                      }}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={[s.outlineBtnRowText, { color: c.danger }]} numberOfLines={2}>
+                        {clearAvatarNextSave ? "Will remove on save" : "Remove on save"}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+                {pendingAvatar ? (
+                  <Text style={[s.docHint, { color: c.textMuted, marginTop: 8 }]}>
+                    New photo selected — save to upload.
+                  </Text>
+                ) : null}
+                <TouchableOpacity
+                  style={[
+                    s.primaryUploadBtn,
+                    s.editProfileSaveBtn,
+                    { backgroundColor: c.primary },
+                    patchingProfile && { opacity: 0.55 },
+                  ]}
+                  onPress={saveProfilePatch}
+                  disabled={patchingProfile}
+                  activeOpacity={0.85}
+                >
+                  {patchingProfile ? (
+                    <ActivityIndicator color="#FFF" size="small" />
+                  ) : (
+                    <Text style={s.primaryUploadBtnText}>Save profile</Text>
+                  )}
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1354,55 +2316,116 @@ const s = StyleSheet.create({
   retryText: { color: "#FFF", fontSize: 14, fontFamily: "SpaceGrotesk-SemiBold" },
 
   // ── Hero ─────────────────────────────────────────────────────────────────────
-  heroContainer: { position: "relative" },
+  heroScrollSection: { position: "relative", overflow: "visible" },
   heroBanner: {
     height: BANNER_HEIGHT,
-    justifyContent: "flex-start",
-    paddingHorizontal: 16,
+    width: "100%",
   },
-  heroBack: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.15)",
+  driverHeaderBackdrop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 30,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  driverHeaderOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingBottom: 6,
+  },
+  driverHeaderTitle: {
+    flex: 1,
+    marginHorizontal: 10,
+    fontSize: 16,
+    fontFamily: "Poppins-SemiBold",
+    textAlign: "center",
+  },
+  heroFloatingBack: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: "rgba(15,23,42,0.42)",
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.25)",
+  },
+  compactAvatarRing: {
+    width: AVATAR_SMALL + 4,
+    height: AVATAR_SMALL + 4,
+    borderRadius: (AVATAR_SMALL + 4) / 2,
+    borderWidth: 2,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  compactAvatarImg: {
+    width: AVATAR_SMALL,
+    height: AVATAR_SMALL,
+    borderRadius: AVATAR_SMALL / 2,
+  },
+  compactAvatarFallback: {
+    width: AVATAR_SMALL,
+    height: AVATAR_SMALL,
+    borderRadius: AVATAR_SMALL / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  compactAvatarInitials: {
+    color: "#FFF",
+    fontSize: 12,
+    fontFamily: "Poppins-Bold",
   },
   heroAvatarWrap: {
     position: "absolute",
-    top: BANNER_HEIGHT - AVATAR_SIZE / 2,
+    top: BANNER_HEIGHT - AVATAR_LARGE / 2,
     left: 0,
     right: 0,
     alignItems: "center",
-    zIndex: 10,
-    borderRadius: AVATAR_SIZE / 2 + 4,
+    /* Above tab strip (20) and hero card (26) so the circle isn’t clipped under tabs */
+    zIndex: 32,
+  },
+  heroAvatarBtn: {
+    borderRadius: AVATAR_LARGE / 2 + 3,
+    overflow: "hidden",
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
+    ...(Platform.OS === "android" ? { elevation: 8 } : {}),
   },
   heroAvatar: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
-    borderWidth: 3,
-    borderColor: "#FFFFFF",
+    width: AVATAR_LARGE,
+    height: AVATAR_LARGE,
+    borderRadius: AVATAR_LARGE / 2,
   },
   heroAvatarFallback: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
+    width: AVATAR_LARGE,
+    height: AVATAR_LARGE,
+    borderRadius: AVATAR_LARGE / 2,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 3,
-    borderColor: "#FFFFFF",
   },
-  heroInitials: { color: "#FFF", fontSize: 26, fontFamily: "Poppins-Bold" },
-  heroInfo: {
-    paddingTop: AVATAR_SIZE / 2 + 12,
-    paddingBottom: 16,
-    alignItems: "center",
-    gap: 3,
+  heroInitials: { color: "#FFF", fontSize: 28, fontFamily: "Poppins-Bold" },
+  heroLower: {
+    paddingTop: AVATAR_LARGE / 2 + 16,
+    paddingBottom: 10,
+    paddingHorizontal: 18,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    marginTop: -14,
+    position: "relative",
+    zIndex: 26,
   },
-  heroName: { fontSize: 18, fontFamily: "Poppins-SemiBold" },
-  heroUsername: { fontSize: 13, fontFamily: "SpaceGrotesk-Regular" },
-  heroBadges: { flexDirection: "row", gap: 8, marginTop: 6 },
+  heroMeta: { alignItems: "center", gap: 4, marginTop: 2 },
+  heroName: { fontSize: 19, fontFamily: "Poppins-SemiBold" },
+  heroUsername: { fontSize: 12, fontFamily: "SpaceGrotesk-Regular" },
+  heroBadges: { flexDirection: "row", gap: 8, marginTop: 4 },
   statusBadge: {
     flexDirection: "row",
     alignItems: "center",
@@ -1413,8 +2436,13 @@ const s = StyleSheet.create({
   },
   statusText: { fontSize: 10, fontFamily: "SpaceGrotesk-SemiBold" },
   heroActions: {
-    flexDirection: "row", gap: 8, marginTop: 12,
-    alignSelf: "center", alignItems: "center",
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 8,
+    alignSelf: "center",
+    alignItems: "center",
+    flexWrap: "wrap",
+    justifyContent: "center",
   },
   toggleBtn: {
     flexDirection: "row", alignItems: "center", gap: 6,
@@ -1428,17 +2456,36 @@ const s = StyleSheet.create({
   toggleBtnText: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold" },
 
   // Tab bar
-  tabBar: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth, position: "relative" },
-  tabItem: { flex: 1, paddingVertical: 13, alignItems: "center" },
+  tabBar: {
+    width: "100%",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    position: "relative",
+    paddingVertical: 0,
+    ...(Platform.OS === "ios"
+      ? {
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.06,
+          shadowRadius: 6,
+        }
+      : { elevation: 3 }),
+  },
+  tabBarRow: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "stretch",
+    flexWrap: "nowrap",
+  },
+  tabItem: { flex: 1, flexShrink: 1, paddingVertical: 10, alignItems: "center", justifyContent: "center" },
   tabLabel: { fontSize: 13, fontFamily: "SpaceGrotesk-SemiBold" },
   tabIndicator: { position: "absolute", bottom: 0, left: 16, height: 2.5, borderRadius: 2 },
 
   // Tab content
   tabContentWrap: { flex: 1 },
-  tabContent: { padding: 16, gap: 4, paddingBottom: 40 },
+  tabContent: { padding: 18, gap: 14, paddingBottom: 48 },
 
   // Section
-  sectionWrap: { marginBottom: 16 },
+  sectionWrap: { marginBottom: 20 },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
   sectionAccentBar: { width: 3, height: 14, borderRadius: 2 },
   sectionTitle: { fontSize: 10, fontFamily: "SpaceGrotesk-SemiBold", letterSpacing: 1 },
@@ -1460,20 +2507,157 @@ const s = StyleSheet.create({
   docName: { fontSize: 14, fontFamily: "Poppins-SemiBold" },
   docCount: { fontSize: 11, fontFamily: "SpaceGrotesk-Regular" },
   thumbRow: { flexDirection: "row", gap: 8, flexWrap: "wrap", marginTop: 4 },
+  thumbWrapOuter: { position: "relative" },
   thumbWrap: { position: "relative" },
+  fileDeleteFab: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   thumb: { width: 88, height: 88, borderRadius: 12 },
+  fileThumb: {
+    width: 88,
+    height: 88,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   thumbMore: {
     position: "absolute", inset: 0, borderRadius: 12,
     backgroundColor: "rgba(0,0,0,0.52)",
     alignItems: "center", justifyContent: "center",
   },
   thumbMoreText: { color: "#FFF", fontSize: 15, fontFamily: "SpaceGrotesk-SemiBold" },
-  fileRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, marginTop: 4 },
+  fileRow: { flexDirection: "row", alignItems: "center", paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, marginTop: 4 },
+  fileRowInner: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   fileName: { flex: 1, fontSize: 12, fontFamily: "SpaceGrotesk-Regular" },
+
+  docHint: { fontSize: 13, fontFamily: "SpaceGrotesk-Regular", lineHeight: 19 },
+  uploadCard: { borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 12, gap: 4 },
+  uploadCardTitle: { fontSize: 15, fontFamily: "Poppins-SemiBold", marginBottom: 4 },
+  fieldLabel: { fontSize: 11, fontFamily: "SpaceGrotesk-Medium", marginTop: 10 },
+  fieldInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontSize: 14,
+    fontFamily: "SpaceGrotesk-Regular",
+    marginTop: 6,
+  },
+  fieldInputMulti: { minHeight: 72, textAlignVertical: "top" },
+  editProfilePhotoRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 10,
+    marginTop: 8,
+  },
+  outlineBtnRow: {
+    flex: 1,
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  outlineBtnRowText: {
+    fontSize: 13,
+    fontFamily: "SpaceGrotesk-SemiBold",
+    textAlign: "center",
+  },
+  editProfileSaveBtn: {
+    marginTop: 20,
+    marginBottom: 8,
+  },
+  editProfileModalRoot: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+  editProfileModalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  editProfileModalSheet: {
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  editProfileModalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  editProfileModalTitle: {
+    fontSize: 17,
+    fontFamily: "Poppins-SemiBold",
+  },
+  editProfileHeaderBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  editProfileHeaderBtnText: {
+    fontSize: 14,
+    fontFamily: "SpaceGrotesk-SemiBold",
+  },
+  primaryUploadBtn: {
+    marginTop: 16,
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryUploadBtnText: { color: "#FFF", fontSize: 15, fontFamily: "SpaceGrotesk-SemiBold" },
+  outlineBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 12,
+    marginTop: 8,
+  },
+  outlineBtnText: { fontSize: 14, fontFamily: "SpaceGrotesk-SemiBold" },
+  draftCard: { borderWidth: 1, borderRadius: 12, padding: 12, marginTop: 12, gap: 2 },
+  attachRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 10,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderRadius: 10,
+    justifyContent: "center",
+  },
+  attachRowText: { fontSize: 14, fontFamily: "SpaceGrotesk-SemiBold" },
+  draftFiles: { marginTop: 10, gap: 8 },
+  draftFileRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  draftThumb: { width: 40, height: 40, borderRadius: 8 },
+  draftFileIcon: { width: 40, height: 40, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  draftFileName: { flex: 1, fontSize: 12, fontFamily: "SpaceGrotesk-Regular" },
+  draftActions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12 },
+  smallPrimaryBtn: { borderRadius: 10, paddingHorizontal: 18, paddingVertical: 9, minWidth: 100, alignItems: "center" },
+  smallPrimaryBtnText: { color: "#FFF", fontSize: 14, fontFamily: "SpaceGrotesk-SemiBold" },
 
   // Empty
   empty: { alignItems: "center", paddingVertical: 60, gap: 12 },
   emptyText: { fontSize: 14, fontFamily: "SpaceGrotesk-Regular" },
+  emptySub: { fontSize: 12, fontFamily: "SpaceGrotesk-Regular", textAlign: "center", marginTop: -4 },
 
   tabContentAssignCenter: { flexGrow: 1, justifyContent: "center", paddingVertical: 40 },
   assignEmpty: { alignItems: "center", gap: 10, paddingHorizontal: 24 },

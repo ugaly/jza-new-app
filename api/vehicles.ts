@@ -32,6 +32,8 @@ export interface Vehicle {
   model: string;
   description: string;
   active: boolean;
+  /** When true, vehicle is soft-deleted (frozen) and hidden from company lists. */
+  deleted?: boolean;
   horse: VehiclePart | null;
   trailer: VehiclePart | null;
   currentDriver: VehicleCurrentDriver | null;
@@ -46,6 +48,11 @@ export type VehiclesResult =
 
 export type VehicleMutationResult =
   | { success: true  }
+  | { success: false; error: string };
+
+/** POSTs that return the full vehicle (activate, deactivate, etc.) */
+export type VehicleWithDataResult =
+  | { success: true; data: Vehicle }
   | { success: false; error: string };
 
 // ─── Create payload ───────────────────────────────────────────────────────────
@@ -64,6 +71,16 @@ export interface CreateVehiclePayload {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function apiError(err: unknown, fallback: string): VehicleMutationResult {
+  if (isAxiosError(err)) {
+    if (!err.response) return { success: false, error: "Network error. Check your connection." };
+    const msg: string =
+      err.response.data?.error ?? err.response.data?.message ?? fallback;
+    return { success: false, error: msg };
+  }
+  return { success: false, error: "Unexpected error." };
+}
+
+function vehicleDataError(err: unknown, fallback: string): VehicleWithDataResult {
   if (isAxiosError(err)) {
     if (!err.response) return { success: false, error: "Network error. Check your connection." };
     const msg: string =
@@ -118,6 +135,11 @@ export async function getVehicle(vehicleId: string): Promise<VehicleDetailResult
   }
 }
 
+/** Active vehicles with no driver assigned — use when registering a driver or picking an idle unit. */
+export async function getUnassignedActiveVehicles(companyId: string): Promise<VehiclesResult> {
+  return getCompanyVehicles(companyId, "active", false);
+}
+
 // ─── Create ───────────────────────────────────────────────────────────────────
 
 /** POST /vehicles */
@@ -139,6 +161,16 @@ export interface AssignDriverPayload {
   driverUserId: string;
 }
 
+export interface SwapTrailersPayload {
+  fromVehicleId: string;
+  toVehicleId: string;
+}
+
+export interface SwapDriversPayload {
+  fromVehicleId: string;
+  toVehicleId: string;
+}
+
 /** POST /vehicles/assign-driver */
 export async function assignDriverToVehicle(
   payload: AssignDriverPayload,
@@ -148,6 +180,83 @@ export async function assignDriverToVehicle(
     return { success: true };
   } catch (err) {
     return apiError(err, "Failed to assign driver.");
+  }
+}
+
+/** POST /vehicles/swap-trailers */
+export async function swapTrailersBetweenHeavyVehicles(
+  payload: SwapTrailersPayload,
+): Promise<VehicleMutationResult> {
+  try {
+    await apiClient.post("/vehicles/swap-trailers", payload);
+    return { success: true };
+  } catch (err) {
+    return apiError(err, "Failed to swap trailers.");
+  }
+}
+
+/** POST /vehicles/swap-drivers */
+export async function swapDriversBetweenVehicles(
+  payload: SwapDriversPayload,
+): Promise<VehicleMutationResult> {
+  try {
+    await apiClient.post("/vehicles/swap-drivers", payload);
+    return { success: true };
+  } catch (err) {
+    return apiError(err, "Failed to swap drivers.");
+  }
+}
+
+/** POST /vehicles/{vehicleId}/activate — sets active=true; 400 if soft-deleted. */
+export async function activateVehicle(vehicleId: string): Promise<VehicleWithDataResult> {
+  try {
+    const { data } = await apiClient.post<Vehicle>(`/vehicles/${vehicleId}/activate`);
+    return { success: true, data };
+  } catch (err) {
+    return vehicleDataError(err, "Failed to activate vehicle.");
+  }
+}
+
+/** POST /vehicles/{vehicleId}/deactivate — sets active=false only; 400 if soft-deleted. */
+export async function deactivateVehicle(vehicleId: string): Promise<VehicleWithDataResult> {
+  try {
+    const { data } = await apiClient.post<Vehicle>(`/vehicles/${vehicleId}/deactivate`);
+    return { success: true, data };
+  } catch (err) {
+    return vehicleDataError(err, "Failed to deactivate vehicle.");
+  }
+}
+
+/** POST /vehicles/{vehicleId}/freeze — soft-delete; HEAVY requires trailer unassigned first on 400. */
+export async function freezeVehicle(vehicleId: string): Promise<VehicleMutationResult> {
+  try {
+    await apiClient.post(`/vehicles/${vehicleId}/freeze`);
+    return { success: true };
+  } catch (err) {
+    return apiError(err, "Failed to freeze vehicle.");
+  }
+}
+
+/** POST /vehicles/{vehicleId}/unassign-trailer */
+export async function unassignTrailerFromVehicle(vehicleId: string): Promise<VehicleMutationResult> {
+  try {
+    await apiClient.post(`/vehicles/${vehicleId}/unassign-trailer`);
+    return { success: true };
+  } catch (err) {
+    return apiError(err, "Failed to unassign trailer.");
+  }
+}
+
+/** POST /vehicles/{vehicleId}/assign-trailer/{trailerId} */
+export async function assignTrailerToVehicle(
+  vehicleId: string,
+  trailerId: string,
+): Promise<VehicleMutationResult> {
+  try {
+    await apiClient.post(`/vehicles/${vehicleId}/assign-trailer/${trailerId}`);
+    return { success: true };
+  } catch (err) {
+    return apiError(err, "Failed to assign trailer.");
   }
 }
 

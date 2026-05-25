@@ -1,6 +1,17 @@
+import { getDrivingDistanceKm, GOOGLE_MAPS_API_KEY } from "@/api/google-places";
+import { getAllCompanyDrivers } from "@/api/drivers";
+import { createGoJourneyMultipart } from "@/api/journeys";
+import type { DocumentEntry, FileEntry } from "@/api/register-driver";
+import { getCompanyVehicles, type Vehicle } from "@/api/vehicles";
+import LocationSearchModal from "@/components/LocationSearchModal";
+import { useApiError } from "@/context/ApiErrorContext";
+import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { useTheme } from "@/context/ThemeContext";
+import { formatTzsAmountInput, parseFormattedAmount } from "@/lib/amount";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import {
     ArrowLeft,
@@ -11,15 +22,19 @@ import {
     ChevronLeft,
     Circle,
     CircleDollarSign,
+    FileText,
     MapPin,
     Plus,
     Search,
     ShieldCheck,
+    Trash2,
     UserRound,
     X
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+    ActivityIndicator,
+    Alert,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -33,40 +48,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type JourneyTripType = "go" | "return";
-type StepKey = "details" | "product" | "driver" | "confirm";
-
-type Journey = {
-  id: string;
-  title: string;
-  from: string;
-  to: string;
-  status: "active" | "completed";
-  tripType: JourneyTripType;
-  startDate: string;
-  driverName: string;
-  horseNumber: string;
-  trailerNumber: string;
-  load: string;
-  estimatedKm: string;
-  estimatedLitres: string;
-  price: string;
-  returnPrice?: string;
-  note: string;
-};
-
-type DriverOption = {
-  id: string;
-  name: string;
-  horseNumber: string;
-  trailerNumber: string;
-};
+type StepKey = "details" | "product" | "driver" | "documents" | "confirm";
 
 type JourneyForm = {
   title: string;
   from: string;
   to: string;
-  driverId: string;
+  /** Google Place ID when picked from search — used for route distance only */
+  fromPlaceId: string;
+  toPlaceId: string;
+  vehicleId: string;
+  assignedDriverUserId: string;
   driverName: string;
   horseNumber: string;
   trailerNumber: string;
@@ -78,39 +70,15 @@ type JourneyForm = {
   startDate: Date;
 };
 
-const DRIVER_OPTIONS: DriverOption[] = [
-  {
-    id: "DRV-001",
-    name: "Juma Mfinanga",
-    horseNumber: "HZ-2041",
-    trailerNumber: "TRL-7712",
-  },
-  {
-    id: "DRV-002",
-    name: "Neema Mushi",
-    horseNumber: "HZ-2079",
-    trailerNumber: "TRL-7154",
-  },
-  {
-    id: "DRV-003",
-    name: "Hassan Mzava",
-    horseNumber: "HZ-1933",
-    trailerNumber: "TRL-6988",
-  },
-  {
-    id: "DRV-004",
-    name: "Asha Mbise",
-    horseNumber: "HZ-2204",
-    trailerNumber: "TRL-8031",
-  },
-];
-
 function createInitialForm(): JourneyForm {
   return {
     title: "",
     from: "",
     to: "",
-    driverId: "",
+    fromPlaceId: "",
+    toPlaceId: "",
+    vehicleId: "",
+    assignedDriverUserId: "",
     driverName: "",
     horseNumber: "",
     trailerNumber: "",
@@ -128,20 +96,45 @@ function formatDate(date: Date) {
   return `${String(date.getDate()).padStart(2, "0")} ${monthNames[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-function toIsoDate(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function toJourneyDateInstant(date: Date) {
+  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0)).toISOString();
 }
 
-const STEPS: StepKey[] = ["details", "product", "driver", "confirm"];
+function parseOptionalNumber(value: string): number | null {
+  const t = value.trim();
+  if (!t) return null;
+  const n = Number(t.replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Format route km for the form (one decimal when under 100 km, else whole km). */
+function formatKmForForm(km: number): string {
+  if (!Number.isFinite(km) || km < 0) return "";
+  if (km >= 100) return String(Math.round(km));
+  return (Math.round(km * 10) / 10).toFixed(1);
+}
+
+/** litres = km × L/km */
+function formatLitresFromKmRate(km: number, litresPerKm: number): string {
+  if (!Number.isFinite(km) || !Number.isFinite(litresPerKm)) return "";
+  const L = km * litresPerKm;
+  const rounded = Math.round(L * 100) / 100;
+  return String(rounded);
+}
+
+function uid() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+const STEPS: StepKey[] = ["details", "product", "driver", "documents", "confirm"];
 
 export default function AddJourneyScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
   const { t } = useI18n();
   const c = colors;
+  const { user } = useAuth();
+  const { showApiError } = useApiError();
 
   const [isDriverPickerOpen, setIsDriverPickerOpen] = useState(false);
   const [driverSearch, setDriverSearch] = useState("");
@@ -149,63 +142,176 @@ export default function AddJourneyScreen() {
   const [formError, setFormError] = useState("");
   const [currentStep, setCurrentStep] = useState(0);
   const [form, setForm] = useState<JourneyForm>(createInitialForm());
+  const [locationTarget, setLocationTarget] = useState<"from" | "to" | null>(null);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [vehiclesLoading, setVehiclesLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [pendingDocuments, setPendingDocuments] = useState<DocumentEntry[]>([]);
+  /** L/km — frontend only, used to estimate litres from km; not sent to API */
+  const [litresPerKmRate, setLitresPerKmRate] = useState("0.5");
+  const litresPerKmRateRef = useRef("0.5");
+  const [routeDistanceLoading, setRouteDistanceLoading] = useState(false);
+  const [routeDistanceFailed, setRouteDistanceFailed] = useState(false);
+  const litresManuallyEdited = useRef(false);
+
+  litresPerKmRateRef.current = litresPerKmRate;
 
   const stepKey = STEPS[currentStep];
 
-  const filteredDrivers = useMemo(() => {
-    const query = driverSearch.trim().toLowerCase();
-
-    if (!query) {
-      return DRIVER_OPTIONS;
+  useEffect(() => {
+    const companyId = user?.companyId;
+    if (!companyId) {
+      setVehicles([]);
+      return;
     }
+    let cancelled = false;
+    (async () => {
+      setVehiclesLoading(true);
+      const [vehRes, availRes] = await Promise.all([
+        getCompanyVehicles(companyId, "active", true),
+        getAllCompanyDrivers(companyId, {
+          status: "active",
+          assigned: "assigned",
+          activeJourney: false,
+        }),
+      ]);
+      if (cancelled) return;
+      setVehiclesLoading(false);
+      if (!vehRes.success) {
+        showApiError(vehRes.error);
+        setVehicles([]);
+        return;
+      }
+      if (!availRes.success) {
+        showApiError(availRes.error);
+        setVehicles([]);
+        return;
+      }
+      const allowedDriverIds = new Set(availRes.items.map((u) => u.id));
+      const list = vehRes.data.filter(
+        (v) => v.currentDriver && allowedDriverIds.has(v.currentDriver.driverUserId),
+      );
+      setVehicles(list);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.companyId, showApiError]);
 
-    return DRIVER_OPTIONS.filter((driver) => {
-      const haystack = `${driver.name} ${driver.horseNumber} ${driver.trailerNumber}`.toLowerCase();
+  useEffect(() => {
+    const fromId = form.fromPlaceId.trim();
+    const toId = form.toPlaceId.trim();
+    if (!GOOGLE_MAPS_API_KEY || !fromId || !toId) {
+      setRouteDistanceLoading(false);
+      setRouteDistanceFailed(false);
+      return;
+    }
+    let cancelled = false;
+    setRouteDistanceLoading(true);
+    setRouteDistanceFailed(false);
+    void getDrivingDistanceKm(fromId, toId).then((km) => {
+      if (cancelled) return;
+      setRouteDistanceLoading(false);
+      if (km == null) {
+        setRouteDistanceFailed(true);
+        return;
+      }
+      const kmStr = formatKmForForm(km);
+      const rate = parseOptionalNumber(litresPerKmRateRef.current) ?? 0.5;
+      const litresStr = formatLitresFromKmRate(km, rate);
+      litresManuallyEdited.current = false;
+      setForm((prev) => ({
+        ...prev,
+        estimatedKm: kmStr,
+        estimatedLitres: litresStr,
+      }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [form.fromPlaceId, form.toPlaceId]);
+
+  const filteredVehicles = useMemo(() => {
+    const query = driverSearch.trim().toLowerCase();
+    if (!query) {
+      return vehicles;
+    }
+    return vehicles.filter((v) => {
+      const driver = v.currentDriver;
+      const haystack = [
+        v.code,
+        v.plateNumber,
+        driver?.fullName,
+        v.horse?.plateNumber,
+        v.trailer?.plateNumber,
+        v.model,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
       return haystack.includes(query);
     });
-  }, [driverSearch]);
+  }, [driverSearch, vehicles]);
 
-  const summaryCards = [
-    {
-      key: "journey",
-      icon: MapPin,
-      title: t("journeys.add.steps.details"),
-      lines: [
-        form.title || t("journeys.add.confirm.empty_journey_name"),
-        `${form.from || t("journeys.add.confirm.empty_from")} -> ${form.to || t("journeys.add.confirm.empty_to")}`,
-        formatDate(form.startDate),
-      ],
-    },
-    {
-      key: "product",
-      icon: CircleDollarSign,
-      title: t("journeys.add.steps.product"),
-      lines: [
-        `${t("journeys.price")}: ${form.price || "-"}`,
-        `${t("journeys.load")}: ${form.load || "-"}`,
-        `${t("journeys.estimated_litres")}: ${form.estimatedLitres ? `${form.estimatedLitres} L` : "-"}`,
-        `${t("journeys.estimated_km")}: ${form.estimatedKm ? `${form.estimatedKm} km` : "-"}`,
-      ],
-    },
-    {
-      key: "driver",
-      icon: UserRound,
-      title: t("journeys.add.steps.driver"),
-      lines: [
-        form.driverName || t("journeys.add.confirm.no_driver"),
-        form.horseNumber || "-",
-        form.trailerNumber || "-",
-      ],
-    },
-  ];
+  const summaryCards = useMemo(() => {
+    const cards = [
+      {
+        key: "journey",
+        icon: MapPin,
+        title: t("journeys.add.steps.details"),
+        lines: [
+          form.title || t("journeys.add.confirm.empty_journey_name"),
+          `${form.from || t("journeys.add.confirm.empty_from")} -> ${form.to || t("journeys.add.confirm.empty_to")}`,
+          formatDate(form.startDate),
+        ],
+      },
+      {
+        key: "product",
+        icon: CircleDollarSign,
+        title: t("journeys.add.steps.product"),
+        lines: [
+          `${t("journeys.price")}: ${form.price || "-"}`,
+          `${t("journeys.load")}: ${form.load || "-"}`,
+          `${t("journeys.estimated_litres")}: ${form.estimatedLitres ? `${form.estimatedLitres} L` : "-"}`,
+          `${t("journeys.estimated_km")}: ${form.estimatedKm ? `${form.estimatedKm} km` : "-"}`,
+        ],
+      },
+      {
+        key: "driver",
+        icon: UserRound,
+        title: t("journeys.add.steps.driver"),
+        lines: [
+          form.driverName || t("journeys.add.confirm.no_driver"),
+          form.horseNumber || "-",
+          form.trailerNumber || "-",
+        ],
+      },
+    ];
+    const completeDocs = pendingDocuments.filter((d) => d.name.trim() && d.files.length > 0);
+    cards.push({
+      key: "documents",
+      icon: FileText,
+      title: t("journeys.add.steps.documents"),
+      lines:
+        completeDocs.length > 0
+          ? completeDocs.map((d) => `${d.name.trim()} (${d.files.length})`)
+          : [t("journeys.add.documents_summary_none")],
+    });
+    return cards;
+  }, [form, pendingDocuments, t]);
 
-  const handleSelectDriver = (driver: DriverOption) => {
+  const handleSelectVehicle = (vehicle: Vehicle) => {
+    const driver = vehicle.currentDriver;
+    if (!driver) {
+      return;
+    }
     setForm((current) => ({
       ...current,
-      driverId: driver.id,
-      driverName: driver.name,
-      horseNumber: driver.horseNumber,
-      trailerNumber: driver.trailerNumber,
+      vehicleId: vehicle.id,
+      assignedDriverUserId: driver.driverUserId,
+      driverName: driver.fullName,
+      horseNumber: vehicle.horse?.plateNumber?.trim() || vehicle.code,
+      trailerNumber: vehicle.trailer?.plateNumber?.trim() || "—",
     }));
     setIsDriverPickerOpen(false);
   };
@@ -213,6 +319,102 @@ export default function AddJourneyScreen() {
   const handleOpenAddDriverScreen = () => {
     setIsDriverPickerOpen(false);
     router.push("/add-driver");
+  };
+
+  const addPendingDocument = () => {
+    setPendingDocuments((d) => [...d, { id: uid(), name: "", files: [] }]);
+  };
+
+  const removePendingDocument = (id: string) => {
+    setPendingDocuments((d) => d.filter((x) => x.id !== id));
+  };
+
+  const updatePendingDocName = (id: string, name: string) => {
+    setPendingDocuments((d) => d.map((x) => (x.id === id ? { ...x, name } : x)));
+  };
+
+  const appendPendingFiles = (docId: string, picked: FileEntry[]) => {
+    setPendingDocuments((d) =>
+      d.map((x) => (x.id === docId ? { ...x, files: [...x.files, ...picked] } : x)),
+    );
+  };
+
+  const removePendingFile = (docId: string, fileIndex: number) => {
+    setPendingDocuments((d) =>
+      d.map((x) =>
+        x.id === docId ? { ...x, files: x.files.filter((_, i) => i !== fileIndex) } : x,
+      ),
+    );
+  };
+
+  const pickPendingDocGallery = async (docId: string) => {
+    try {
+      const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!granted) {
+        setFormError("Photo library access denied.");
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: true,
+        quality: 0.85,
+      });
+      if (res.canceled) return;
+      appendPendingFiles(
+        docId,
+        res.assets.map((a) => ({
+          uri: a.uri,
+          name: a.fileName ?? `img-${uid()}.jpg`,
+          mimeType: a.mimeType ?? "image/jpeg",
+        })),
+      );
+    } catch (e) {
+      setFormError(`Gallery: ${String(e)}`);
+    }
+  };
+
+  const pickPendingDocCamera = async (docId: string) => {
+    try {
+      const { granted } = await ImagePicker.requestCameraPermissionsAsync();
+      if (!granted) {
+        setFormError("Camera access denied.");
+        return;
+      }
+      const res = await ImagePicker.launchCameraAsync({ quality: 0.85 });
+      if (res.canceled) return;
+      const a = res.assets[0];
+      appendPendingFiles(docId, [
+        { uri: a.uri, name: a.fileName ?? `photo-${uid()}.jpg`, mimeType: a.mimeType ?? "image/jpeg" },
+      ]);
+    } catch (e) {
+      setFormError(`Camera: ${String(e)}`);
+    }
+  };
+
+  const pickPendingDocBrowse = async (docId: string) => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+      if (res.canceled) return;
+      appendPendingFiles(
+        docId,
+        res.assets.map((a) => ({
+          uri: a.uri,
+          name: a.name,
+          mimeType: a.mimeType ?? "application/octet-stream",
+        })),
+      );
+    } catch (e) {
+      setFormError(`Files: ${String(e)}`);
+    }
+  };
+
+  const showPendingDocPicker = (docId: string) => {
+    Alert.alert(t("journeys.add.documents_pick_title"), undefined, [
+      { text: t("journeys.add.documents_pick_gallery"), onPress: () => void pickPendingDocGallery(docId) },
+      { text: t("journeys.add.documents_pick_camera"), onPress: () => void pickPendingDocCamera(docId) },
+      { text: t("journeys.add.documents_pick_files"), onPress: () => void pickPendingDocBrowse(docId) },
+      { text: t("journeys.add.documents_pick_cancel"), style: "cancel" },
+    ]);
   };
 
   const validateStep = (step: number) => {
@@ -240,9 +442,20 @@ export default function AddJourneyScreen() {
       }
     }
 
-    if (step === 2 && !form.driverId) {
+    if (step === 2 && !form.vehicleId) {
       setFormError(t("journeys.add.error_driver"));
       return false;
+    }
+
+    if (step === 3) {
+      for (const d of pendingDocuments) {
+        const hasName = d.name.trim().length > 0;
+        const hasFiles = d.files.length > 0;
+        if (hasName !== hasFiles) {
+          setFormError(t("journeys.add.error_documents_incomplete"));
+          return false;
+        }
+      }
     }
 
     setFormError("");
@@ -262,33 +475,45 @@ export default function AddJourneyScreen() {
     setCurrentStep((value) => Math.max(value - 1, 0));
   };
 
-  const handleSaveJourney = () => {
-    if (!validateStep(0) || !validateStep(1) || !validateStep(2)) {
+  const handleSaveJourney = async () => {
+    if (!validateStep(0) || !validateStep(1) || !validateStep(2) || !validateStep(3)) {
+      return;
+    }
+    const companyId = user?.companyId;
+    if (!companyId) {
+      setFormError("Not signed in.");
+      return;
+    }
+    const priceNum = parseFormattedAmount(String(form.price));
+    if (!Number.isFinite(priceNum) || priceNum < 0) {
+      setFormError(t("journeys.add.error_required"));
+      return;
+    }
+    setSaving(true);
+    setFormError("");
+    const journeyPayload = {
+      companyId,
+      name: form.title.trim(),
+      fromLocation: form.from.trim(),
+      toLocation: form.to.trim(),
+      journeyDate: toJourneyDateInstant(form.startDate),
+      price: priceNum,
+      loadDescription: form.load.trim() || null,
+      estimatedLitres: parseOptionalNumber(form.estimatedLitres),
+      estimatedKm: parseOptionalNumber(form.estimatedKm),
+      details: form.note.trim() || null,
+      vehicleId: form.vehicleId,
+      assignedDriverUserId: form.assignedDriverUserId,
+      status: "SCHEDULED" as const,
+    };
+    const res = await createGoJourneyMultipart(journeyPayload, pendingDocuments);
+    setSaving(false);
+    if (!res.success) {
+      showApiError(res.error);
       return;
     }
 
-    const createdJourney: Journey = {
-      id: `JRNY-${Date.now().toString().slice(-5)}`,
-      title: form.title.trim(),
-      from: form.from.trim(),
-      to: form.to.trim(),
-      status: "active",
-      tripType: "go",
-      startDate: toIsoDate(form.startDate),
-      driverName: form.driverName,
-      horseNumber: form.horseNumber,
-      trailerNumber: form.trailerNumber,
-      load: form.load.trim() || "-",
-      estimatedKm: `${form.estimatedKm.trim()} km`,
-      estimatedLitres: `${form.estimatedLitres.trim()} L`,
-      price: form.price.trim(),
-      note: form.note.trim() || "-",
-    };
-
-    router.replace({
-      pathname: "/(tabs)/journeys",
-      params: { createdJourney: JSON.stringify(createdJourney) },
-    });
+    router.replace("/journeys-screen");
   };
 
   return (
@@ -371,25 +596,66 @@ export default function AddJourneyScreen() {
               <View style={styles.twoColumnRow}>
                 <View style={styles.fieldColumn}>
                   <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{t("journeys.from")}</Text>
-                  <TextInput
-                    value={form.from}
-                    onChangeText={(value) => setForm((current) => ({ ...current, from: value }))}
-                    placeholder={t("journeys.add.from_placeholder")}
-                    placeholderTextColor={c.textMuted}
-                    style={[styles.input, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
-                  />
+                  <TouchableOpacity
+                    activeOpacity={0.86}
+                    onPress={() => setLocationTarget("from")}
+                    style={[styles.input, styles.selectorLikeInput, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                  >
+                    <MapPin size={16} color={c.primary} strokeWidth={2} />
+                    <Text
+                      style={[styles.selectorInputText, { color: form.from ? c.textPrimary : c.textMuted }]}
+                      numberOfLines={2}
+                    >
+                      {form.from || t("journeys.add.from_placeholder")}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
                 <View style={styles.fieldColumn}>
                   <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{t("journeys.to")}</Text>
-                  <TextInput
-                    value={form.to}
-                    onChangeText={(value) => setForm((current) => ({ ...current, to: value }))}
-                    placeholder={t("journeys.add.to_placeholder")}
-                    placeholderTextColor={c.textMuted}
-                    style={[styles.input, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
-                  />
+                  <TouchableOpacity
+                    activeOpacity={0.86}
+                    onPress={() => setLocationTarget("to")}
+                    style={[styles.input, styles.selectorLikeInput, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                  >
+                    <MapPin size={16} color={c.success} strokeWidth={2} />
+                    <Text
+                      style={[styles.selectorInputText, { color: form.to ? c.textPrimary : c.textMuted }]}
+                      numberOfLines={2}
+                    >
+                      {form.to || t("journeys.add.to_placeholder")}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
+
+              {!GOOGLE_MAPS_API_KEY ? (
+                <View style={[styles.helperBox, { borderColor: c.danger + "55", backgroundColor: c.dangerLight }]}>
+                  <Text style={[styles.helperText, { color: c.textSecondary }]}>
+                    {t("journeys.add.maps_key_missing")}
+                  </Text>
+                </View>
+              ) : null}
+
+              {form.fromPlaceId && form.toPlaceId && GOOGLE_MAPS_API_KEY ? (
+                <View style={[styles.helperBox, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
+                  {routeDistanceLoading ? (
+                    <View style={styles.routeDistanceRow}>
+                      <ActivityIndicator color={c.primary} size="small" />
+                      <Text style={[styles.helperText, { color: c.textSecondary }]}>
+                        {t("journeys.add.route_distance_loading")}
+                      </Text>
+                    </View>
+                  ) : routeDistanceFailed ? (
+                    <Text style={[styles.helperText, { color: c.textSecondary }]}>
+                      {t("journeys.add.route_distance_failed")}
+                    </Text>
+                  ) : form.estimatedKm ? (
+                    <Text style={[styles.helperText, { color: c.textSecondary }]}>
+                      {t("journeys.add.route_distance_estimate", { km: form.estimatedKm })}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
 
               <View style={styles.fieldGroup}>
                 <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{t("journeys.date")}</Text>
@@ -442,9 +708,12 @@ export default function AddJourneyScreen() {
                 <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{t("journeys.price")}</Text>
                 <TextInput
                   value={form.price}
-                  onChangeText={(value) => setForm((current) => ({ ...current, price: value }))}
+                  onChangeText={(value) =>
+                    setForm((current) => ({ ...current, price: formatTzsAmountInput(value) }))
+                  }
                   placeholder={t("journeys.add.price_placeholder")}
                   placeholderTextColor={c.textMuted}
+                  keyboardType="numeric"
                   style={[styles.input, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
                 />
               </View>
@@ -460,24 +729,63 @@ export default function AddJourneyScreen() {
                 />
               </View>
 
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>
+                  {t("journeys.add.consumption_rate_label")}
+                </Text>
+                <TextInput
+                  value={litresPerKmRate}
+                  onChangeText={(value) => {
+                    const cleaned = value.replace(/[^0-9.]/g, "");
+                    setLitresPerKmRate(cleaned);
+                    const rate = parseOptionalNumber(cleaned) ?? 0.5;
+                    setForm((prev) => {
+                      const km = parseOptionalNumber(prev.estimatedKm);
+                      if (km == null) return { ...prev };
+                      litresManuallyEdited.current = false;
+                      return { ...prev, estimatedLitres: formatLitresFromKmRate(km, rate) };
+                    });
+                  }}
+                  placeholder="0.5"
+                  placeholderTextColor={c.textMuted}
+                  keyboardType="decimal-pad"
+                  style={[styles.input, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                />
+                <Text style={[styles.fieldHint, { color: c.textMuted }]}>{t("journeys.add.consumption_rate_hint")}</Text>
+              </View>
+
               <View style={styles.twoColumnRow}>
                 <View style={styles.fieldColumn}>
-                  <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{t("journeys.estimated_litres")}</Text>
+                  <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{t("journeys.estimated_km")}</Text>
                   <TextInput
-                    value={form.estimatedLitres}
-                    onChangeText={(value) => setForm((current) => ({ ...current, estimatedLitres: value.replace(/[^0-9.]/g, "") }))}
-                    placeholder={t("journeys.add.litres_placeholder")}
+                    value={form.estimatedKm}
+                    onChangeText={(value) => {
+                      const cleaned = value.replace(/[^0-9.]/g, "");
+                      litresManuallyEdited.current = false;
+                      const rate = parseOptionalNumber(litresPerKmRateRef.current) ?? 0.5;
+                      setForm((prev) => {
+                        const km = parseOptionalNumber(cleaned);
+                        const litresStr =
+                          km != null ? formatLitresFromKmRate(km, rate) : prev.estimatedLitres;
+                        return { ...prev, estimatedKm: cleaned, estimatedLitres: litresStr };
+                      });
+                    }}
+                    placeholder={t("journeys.add.km_placeholder")}
                     placeholderTextColor={c.textMuted}
                     keyboardType="numeric"
                     style={[styles.input, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
                   />
                 </View>
                 <View style={styles.fieldColumn}>
-                  <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{t("journeys.estimated_km")}</Text>
+                  <Text style={[styles.fieldLabel, { color: c.textSecondary }]}>{t("journeys.estimated_litres")}</Text>
                   <TextInput
-                    value={form.estimatedKm}
-                    onChangeText={(value) => setForm((current) => ({ ...current, estimatedKm: value.replace(/[^0-9.]/g, "") }))}
-                    placeholder={t("journeys.add.km_placeholder")}
+                    value={form.estimatedLitres}
+                    onChangeText={(value) => {
+                      const cleaned = value.replace(/[^0-9.]/g, "");
+                      litresManuallyEdited.current = true;
+                      setForm((current) => ({ ...current, estimatedLitres: cleaned }));
+                    }}
+                    placeholder={t("journeys.add.litres_placeholder")}
                     placeholderTextColor={c.textMuted}
                     keyboardType="numeric"
                     style={[styles.input, { color: c.textPrimary, borderColor: c.border, backgroundColor: c.surfaceMuted }]}
@@ -547,6 +855,75 @@ export default function AddJourneyScreen() {
             </View>
           ) : null}
 
+          {stepKey === "documents" ? (
+            <View style={[styles.stepCard, { backgroundColor: isDark ? c.surface : "#FFFFFF", borderColor: c.border }]}>
+              <View style={styles.stepCardHeader}>
+                <FileText size={18} color={c.primary} strokeWidth={2.2} />
+                <View style={styles.stepCardCopy}>
+                  <Text style={[styles.stepCardTitle, { color: c.textPrimary }]}>{t("journeys.add.steps.documents")}</Text>
+                  <Text style={[styles.stepCardSubtitle, { color: c.textSecondary }]}>{t("journeys.add.step_hints.documents")}</Text>
+                </View>
+              </View>
+
+              <View style={[styles.helperBox, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
+                <Text style={[styles.helperText, { color: c.textSecondary }]}>{t("journeys.add.documents_section_hint")}</Text>
+              </View>
+
+              {pendingDocuments.map((doc) => (
+                <View
+                  key={doc.id}
+                  style={[styles.pendingDocCard, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                >
+                  <View style={styles.pendingDocHeader}>
+                    <TextInput
+                      value={doc.name}
+                      onChangeText={(v) => updatePendingDocName(doc.id, v)}
+                      placeholder={t("journeys.add.documents_name_placeholder")}
+                      placeholderTextColor={c.textMuted}
+                      style={[styles.pendingDocNameInput, { color: c.textPrimary, borderColor: c.border }]}
+                    />
+                    <TouchableOpacity onPress={() => removePendingDocument(doc.id)} hitSlop={10}>
+                      <Trash2 size={18} color={c.danger} strokeWidth={2} />
+                    </TouchableOpacity>
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.pendingDocAddFiles, { borderColor: c.primary }]}
+                    onPress={() => showPendingDocPicker(doc.id)}
+                  >
+                    <Plus size={16} color={c.primary} strokeWidth={2.2} />
+                    <Text style={{ color: c.primary, fontFamily: "Poppins-SemiBold", fontSize: 13 }}>
+                      {t("journeys.add.documents_add_files")}
+                    </Text>
+                  </TouchableOpacity>
+                  {doc.files.length > 0 ? (
+                    <View style={styles.pendingFileList}>
+                      {doc.files.map((f, fi) => (
+                        <View key={`${f.uri}-${fi}`} style={styles.pendingFileRow}>
+                          <Text style={[styles.pendingFileName, { color: c.textSecondary }]} numberOfLines={1}>
+                            {f.name}
+                          </Text>
+                          <TouchableOpacity onPress={() => removePendingFile(doc.id, fi)}>
+                            <Text style={{ color: c.danger, fontSize: 12, fontFamily: "SpaceGrotesk-Medium" }}>Remove</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              ))}
+
+              <TouchableOpacity
+                style={[styles.pendingDocAddGroup, { borderColor: c.border }]}
+                onPress={addPendingDocument}
+              >
+                <Plus size={16} color={c.primary} strokeWidth={2.2} />
+                <Text style={{ color: c.primary, fontFamily: "Poppins-SemiBold", fontSize: 14 }}>
+                  {t("journeys.add.documents_add_group")}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           {stepKey === "confirm" ? (
             <View style={styles.confirmWrap}>
               <View style={[styles.heroConfirmCard, { backgroundColor: isDark ? c.surface : "#FFFFFF", borderColor: c.border }]}> 
@@ -597,7 +974,12 @@ export default function AddJourneyScreen() {
                 <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.2} />
               </TouchableOpacity>
             ) : (
-              <TouchableOpacity activeOpacity={0.9} onPress={handleSaveJourney} style={[styles.primaryActionButton, { backgroundColor: c.primary }]}> 
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={handleSaveJourney}
+                disabled={saving}
+                style={[styles.primaryActionButton, { backgroundColor: c.primary, opacity: saving ? 0.7 : 1 }]}
+              >
                 <Text style={styles.primaryActionText}>{t("journeys.add.save")}</Text>
                 <CheckCircle2 size={18} color="#FFFFFF" strokeWidth={2.2} />
               </TouchableOpacity>
@@ -630,23 +1012,43 @@ export default function AddJourneyScreen() {
               />
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.driverList}> 
-              {filteredDrivers.map((driver) => (
-                <TouchableOpacity
-                  key={driver.id}
-                  activeOpacity={0.86}
-                  onPress={() => handleSelectDriver(driver)}
-                  style={[styles.driverRow, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
-                >
-                  <View style={[styles.driverAvatar, { backgroundColor: c.primary + "18" }]}> 
-                    <UserRound size={18} color={c.primary} strokeWidth={2} />
-                  </View>
-                  <View style={styles.driverRowCopy}>
-                    <Text style={[styles.driverName, { color: c.textPrimary }]}>{driver.name}</Text>
-                    <Text style={[styles.driverMeta, { color: c.textSecondary }]}>{`${driver.horseNumber} · ${driver.trailerNumber}`}</Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.driverList}>
+              {vehiclesLoading ? (
+                <Text style={[styles.driverMeta, { color: c.textMuted, textAlign: "center", paddingVertical: 20 }]}>
+                  Loading vehicles…
+                </Text>
+              ) : filteredVehicles.length === 0 ? (
+                <Text style={[styles.driverMeta, { color: c.textMuted, textAlign: "center", paddingVertical: 20 }]}>
+                  {t("journeys.add.no_dispatch_vehicles")}
+                </Text>
+              ) : (
+                filteredVehicles.map((vehicle) => {
+                  const driver = vehicle.currentDriver;
+                  const subtitle = driver
+                    ? `${vehicle.code}${vehicle.horse?.plateNumber ? ` · ${vehicle.horse.plateNumber}` : ""}${vehicle.trailer?.plateNumber ? ` · ${vehicle.trailer.plateNumber}` : ""}`
+                    : vehicle.code;
+                  return (
+                    <TouchableOpacity
+                      key={vehicle.id}
+                      activeOpacity={0.86}
+                      onPress={() => handleSelectVehicle(vehicle)}
+                      style={[styles.driverRow, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                    >
+                      <View style={[styles.driverAvatar, { backgroundColor: c.primary + "18" }]}>
+                        <UserRound size={18} color={c.primary} strokeWidth={2} />
+                      </View>
+                      <View style={styles.driverRowCopy}>
+                        <Text style={[styles.driverName, { color: c.textPrimary }]}>
+                          {driver?.fullName ?? "—"}
+                        </Text>
+                        <Text style={[styles.driverMeta, { color: c.textSecondary }]} numberOfLines={2}>
+                          {subtitle}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
             </ScrollView>
 
             <TouchableOpacity activeOpacity={0.9} onPress={handleOpenAddDriverScreen} style={[styles.secondaryButton, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}> 
@@ -656,6 +1058,21 @@ export default function AddJourneyScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      <LocationSearchModal
+        visible={locationTarget !== null}
+        title={locationTarget === "to" ? t("journeys.to") : t("journeys.from")}
+        onClose={() => setLocationTarget(null)}
+        onSelect={(place) => {
+          const label = place.placeName;
+          setForm((current) =>
+            locationTarget === "to"
+              ? { ...current, to: label, toPlaceId: place.id }
+              : { ...current, from: label, fromPlaceId: place.id },
+          );
+          setLocationTarget(null);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -707,6 +1124,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     fontFamily: "SpaceGrotesk-Regular",
+  },
+  routeDistanceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   stepperRow: {
     flexDirection: "row",
@@ -766,6 +1188,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "SpaceGrotesk-Medium",
   },
+  fieldHint: {
+    fontSize: 11,
+    lineHeight: 16,
+    fontFamily: "SpaceGrotesk-Regular",
+    marginTop: 2,
+  },
   twoColumnRow: {
     flexDirection: "row",
     gap: 12,
@@ -781,6 +1209,18 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     fontSize: 14,
     fontFamily: "SpaceGrotesk-Regular",
+  },
+  selectorLikeInput: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 48,
+  },
+  selectorInputText: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "SpaceGrotesk-Regular",
+    lineHeight: 20,
   },
   textArea: {
     minHeight: 96,
@@ -1057,5 +1497,59 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     fontFamily: "SpaceGrotesk-Regular",
+  },
+  pendingDocCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+    gap: 10,
+    marginTop: 8,
+  },
+  pendingDocHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  pendingDocNameInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontFamily: "SpaceGrotesk-Regular",
+  },
+  pendingDocAddFiles: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 10,
+  },
+  pendingFileList: {
+    gap: 6,
+  },
+  pendingFileRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  pendingFileName: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "SpaceGrotesk-Regular",
+  },
+  pendingDocAddGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 12,
+    marginTop: 6,
   },
 });

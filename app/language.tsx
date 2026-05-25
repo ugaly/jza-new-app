@@ -1,3 +1,5 @@
+import GradientButton from "@/components/ui/GradientButton";
+import { type Locale, useI18n } from "@/context/I18nContext";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -12,7 +14,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { type Locale, useI18n } from "@/context/I18nContext";
 
 const { height } = Dimensions.get("window");
 
@@ -45,7 +46,7 @@ const LANGUAGES: LangOption[] = [
 ];
 
 export default function LanguageScreen() {
-  const { setLocale, markLocaleSelected, locale: currentLocale } = useI18n();
+  const { setLocale, markLocaleSelected, locale: currentLocale, t } = useI18n();
   const router = useRouter();
   const [selected, setSelected] = useState<Locale>(currentLocale);
   const scaleAnims = useRef(
@@ -71,16 +72,10 @@ export default function LanguageScreen() {
     ]).start();
   };
 
-  const { isLocaleSelected } = useI18n();
-
   const handleContinue = () => {
     setLocale(selected);
     markLocaleSelected();
-    if (isLocaleSelected) {
-      router.back();
-    } else {
-      router.replace("/");
-    }
+    router.replace("/login");
   };
 
   return (
@@ -109,10 +104,8 @@ export default function LanguageScreen() {
 
         {/* Bottom content */}
         <View style={styles.bottomSection}>
-          <Text style={styles.title}>Choose Your{"\n"}Language</Text>
-          <Text style={styles.subtitle}>
-            Chagua lugha / Select your preferred language
-          </Text>
+          <Text style={styles.title}>{t("language.select_title")}</Text>
+          <Text style={styles.subtitle}>{t("language.select_subtitle")}</Text>
 
           {/* Language options */}
           <View style={styles.optionsWrapper}>
@@ -148,25 +141,18 @@ export default function LanguageScreen() {
           </View>
 
           {/* Continue button */}
-          <LinearGradient
-            colors={["#F97316", "#EA6C0A"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.continueGradient}
-          >
-            <TouchableOpacity
-              style={styles.continueBtn}
-              onPress={handleContinue}
-              activeOpacity={0.88}
-            >
-              <Text style={styles.continueBtnText}>
-                {selected === "sw" ? "Endelea" : "Continue"}
-              </Text>
-            </TouchableOpacity>
-          </LinearGradient>
+          {/* <GlassCard style={styles.flowCard}>
+            <Text style={styles.flowTitle}>{t("welcome.get_started_title")}</Text>
+            <Text style={styles.flowText}>{t("language.change")}</Text>
+          </GlassCard> */}
+
+          <GradientButton
+            label={t("language.continue")}
+            onPress={handleContinue}
+          />
 
           <Text style={styles.footerNote}>
-            You can change this later in Profile settings
+            {t("language.change")}
           </Text>
         </View>
       </SafeAreaView>
@@ -231,8 +217,8 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   title: {
-    fontSize: 40,
-    lineHeight: 48,
+    fontSize: 36,
+    lineHeight: 43,
     fontFamily: "Poppins-Bold",
     color: "#FFFFFF",
     marginBottom: 10,
@@ -293,23 +279,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  continueGradient: {
-    borderRadius: 16,
-    marginBottom: 16,
-    shadowColor: "#F97316",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.45,
-    shadowRadius: 20,
-    elevation: 10,
+  flowCard: {
+    marginBottom: 14,
+    gap: 4,
   },
-  continueBtn: {
-    paddingVertical: 17,
-    alignItems: "center",
-  },
-  continueBtnText: {
+  flowTitle: {
     color: "#FFFFFF",
-    fontSize: 17,
+    fontSize: 14,
     fontFamily: "Poppins-SemiBold",
+  },
+  flowText: {
+    color: "rgba(255,255,255,0.65)",
+    fontSize: 12,
+    fontFamily: "SpaceGrotesk-Regular",
   },
   footerNote: {
     textAlign: "center",

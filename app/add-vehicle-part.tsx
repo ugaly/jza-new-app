@@ -1,17 +1,31 @@
-import { type CreateVehiclePartPayload, type VehiclePartType, createVehiclePart } from "@/api/vehicle-parts";
+import {
+  type RegisterVehiclePartPayload,
+  type VehiclePartDocumentEntry,
+  type VehiclePartFileEntry,
+  type VehiclePartType,
+  registerVehiclePart,
+} from "@/api/vehicle-parts";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
+import * as DocumentPicker from "expo-document-picker";
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
   FileText,
+  Paperclip,
+  Plus,
+  Trash2,
   Truck,
+  X,
 } from "lucide-react-native";
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -30,9 +44,14 @@ interface Form {
   plateNumber: string;
   model: string;
   description: string;
+  documents: VehiclePartDocumentEntry[];
 }
 
-const INIT: Form = { partType: "HORSE", plateNumber: "", model: "", description: "" };
+const INIT: Form = { partType: "HORSE", plateNumber: "", model: "", description: "", documents: [] };
+
+function uid() {
+  return Math.random().toString(36).slice(2);
+}
 
 // ─── Field ────────────────────────────────────────────────────────────────────
 
@@ -97,6 +116,119 @@ export default function AddVehiclePartScreen() {
   const set = (key: keyof Form) => (v: string) =>
     setForm((f) => ({ ...f, [key]: v }));
 
+  const isImageMime = (mime: string) => mime.startsWith("image/");
+
+  const addDocument = () => {
+    setForm((f) => ({
+      ...f,
+      documents: [...f.documents, { id: uid(), name: "", files: [] }],
+    }));
+  };
+
+  const removeDocument = (id: string) => {
+    setForm((f) => ({ ...f, documents: f.documents.filter((d) => d.id !== id) }));
+  };
+
+  const updateDocName = (id: string, name: string) => {
+    setForm((f) => ({
+      ...f,
+      documents: f.documents.map((d) => (d.id === id ? { ...d, name } : d)),
+    }));
+  };
+
+  const appendFiles = (docId: string, picked: VehiclePartFileEntry[]) => {
+    setForm((f) => ({
+      ...f,
+      documents: f.documents.map((d) =>
+        d.id === docId ? { ...d, files: [...d.files, ...picked] } : d,
+      ),
+    }));
+  };
+
+  const removeFile = (docId: string, fileIndex: number) => {
+    setForm((f) => ({
+      ...f,
+      documents: f.documents.map((d) =>
+        d.id === docId ? { ...d, files: d.files.filter((_, i) => i !== fileIndex) } : d,
+      ),
+    }));
+  };
+
+  const pickDocFilesFromGallery = async (docId: string) => {
+    await new Promise((r) => setTimeout(r, 100));
+    try {
+      const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!granted) {
+        setFormError("Photo library access denied.");
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: true,
+        quality: 0.85,
+      });
+      if (res.canceled) return;
+      appendFiles(
+        docId,
+        res.assets.map((a) => ({
+          uri: a.uri,
+          name: a.fileName ?? `img-${uid()}.jpg`,
+          mimeType: a.mimeType ?? "image/jpeg",
+        })),
+      );
+    } catch (err) {
+      setFormError(`Could not open gallery. Error: ${String(err)}`);
+    }
+  };
+
+  const pickDocFilesFromCamera = async (docId: string) => {
+    await new Promise((r) => setTimeout(r, 100));
+    try {
+      const { granted } = await ImagePicker.requestCameraPermissionsAsync();
+      if (!granted) {
+        setFormError("Camera access denied.");
+        return;
+      }
+      const res = await ImagePicker.launchCameraAsync({ quality: 0.85 });
+      if (res.canceled) return;
+      const a = res.assets[0];
+      appendFiles(docId, [{
+        uri: a.uri,
+        name: a.fileName ?? `photo-${uid()}.jpg`,
+        mimeType: a.mimeType ?? "image/jpeg",
+      }]);
+    } catch (err) {
+      setFormError(`Could not open camera. Error: ${String(err)}`);
+    }
+  };
+
+  const pickDocFilesFromBrowser = async (docId: string) => {
+    await new Promise((r) => setTimeout(r, 100));
+    try {
+      const res = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+      if (res.canceled) return;
+      appendFiles(
+        docId,
+        res.assets.map((a) => ({
+          uri: a.uri,
+          name: a.name,
+          mimeType: a.mimeType ?? "application/octet-stream",
+        })),
+      );
+    } catch (err) {
+      setFormError(`Could not open file browser. Error: ${String(err)}`);
+    }
+  };
+
+  const showDocFilePicker = (docId: string) => {
+    Alert.alert("Add Files", "Choose source", [
+      { text: "Take a Photo", onPress: () => pickDocFilesFromCamera(docId) },
+      { text: "Choose from Gallery", onPress: () => pickDocFilesFromGallery(docId) },
+      { text: "Browse Files", onPress: () => pickDocFilesFromBrowser(docId) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
   const validate = (): string | null => {
     if (!form.plateNumber.trim()) return "Plate number is required.";
     if (!form.model.trim())       return "Model is required.";
@@ -106,18 +238,24 @@ export default function AddVehiclePartScreen() {
   const handleSubmit = async () => {
     const err = validate();
     if (err) { setFormError(err); return; }
+    const unnamedDocs = form.documents.filter((d) => !d.name.trim());
+    if (unnamedDocs.length > 0) {
+      setFormError("Some documents are missing a name. Fill names or remove those cards.");
+      return;
+    }
     setSubmitting(true);
     setFormError("");
 
-    const payload: CreateVehiclePartPayload = {
+    const payload: RegisterVehiclePartPayload = {
       companyId:   user?.companyId ?? "",
       partType:    form.partType,
       plateNumber: form.plateNumber.trim().toUpperCase(),
       model:       form.model.trim(),
       description: form.description.trim(),
+      documents: form.documents,
     };
 
-    const res = await createVehiclePart(payload);
+    const res = await registerVehiclePart(payload);
     setSubmitting(false);
     if (!res.success) { setFormError(res.error); return; }
     router.back();
@@ -206,6 +344,92 @@ export default function AddVehiclePartScreen() {
             </View>
           </View>
 
+          {/* Documents (optional) */}
+          <View style={[s.card, { backgroundColor: isDark ? c.surface : "#FFF", borderColor: c.border }]}>
+            <View style={s.cardHeader}>
+              <View style={[s.cardIconBox, { backgroundColor: "#3B82F618" }]}>
+                <FileText size={16} color="#3B82F6" strokeWidth={2} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.cardTitle, { color: c.textPrimary }]}>Documents (Optional)</Text>
+                <Text style={[s.cardSub, { color: c.textMuted }]}>
+                  Add document cards with optional files.
+                </Text>
+              </View>
+            </View>
+
+            {form.documents.map((doc, di) => (
+              <View key={doc.id} style={[s.docCard, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
+                <View style={s.docHead}>
+                  <Text style={[s.docIndex, { color: c.primary }]}>#{di + 1}</Text>
+                  <TextInput
+                    value={doc.name}
+                    onChangeText={(v) => updateDocName(doc.id, v)}
+                    placeholder="Document name (e.g. Insurance)"
+                    placeholderTextColor={c.textMuted}
+                    style={[s.docNameInput, { color: c.textPrimary, borderBottomColor: c.border }]}
+                  />
+                  <TouchableOpacity onPress={() => removeDocument(doc.id)} style={s.docDeleteBtn}>
+                    <Trash2 size={14} color={c.danger} strokeWidth={2} />
+                  </TouchableOpacity>
+                </View>
+
+                {doc.files.some((f) => isImageMime(f.mimeType)) && (
+                  <View style={s.thumbRow}>
+                    {doc.files.map((file, fi) =>
+                      isImageMime(file.mimeType) ? (
+                        <View key={`${doc.id}-img-${fi}`} style={s.thumbWrap}>
+                          <Image source={{ uri: file.uri }} style={s.thumb} contentFit="cover" />
+                          <TouchableOpacity style={s.thumbRemove} onPress={() => removeFile(doc.id, fi)}>
+                            <X size={10} color="#FFF" strokeWidth={3} />
+                          </TouchableOpacity>
+                        </View>
+                      ) : null,
+                    )}
+                  </View>
+                )}
+
+                {doc.files.some((f) => !isImageMime(f.mimeType)) && (
+                  <View style={s.fileList}>
+                    {doc.files.map((file, fi) =>
+                      !isImageMime(file.mimeType) ? (
+                        <View key={`${doc.id}-file-${fi}`} style={[s.fileRow, { borderColor: c.border }]}>
+                          <FileText size={13} color="#3B82F6" strokeWidth={2} />
+                          <Text style={[s.fileName, { color: c.textPrimary }]} numberOfLines={1}>
+                            {file.name}
+                          </Text>
+                          <TouchableOpacity onPress={() => removeFile(doc.id, fi)}>
+                            <X size={12} color={c.textMuted} strokeWidth={2.5} />
+                          </TouchableOpacity>
+                        </View>
+                      ) : null,
+                    )}
+                  </View>
+                )}
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => showDocFilePicker(doc.id)}
+                  style={[s.attachBtn, { borderColor: c.primary, backgroundColor: c.primary + "08" }]}
+                >
+                  <Paperclip size={14} color={c.primary} strokeWidth={2} />
+                  <Text style={[s.attachBtnText, { color: c.primary }]}>
+                    {doc.files.length > 0 ? "Add more files" : "Attach files"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={addDocument}
+              style={[s.addDocBtn, { borderColor: c.primary, backgroundColor: c.primary + "0D" }]}
+            >
+              <Plus size={16} color={c.primary} strokeWidth={2.5} />
+              <Text style={[s.addDocBtnText, { color: c.primary }]}>Add Document</Text>
+            </TouchableOpacity>
+          </View>
+
           {/* Submit */}
           <TouchableOpacity
             onPress={handleSubmit}
@@ -248,6 +472,7 @@ const s = StyleSheet.create({
   cardHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
   cardIconBox: { width: 32, height: 32, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   cardTitle: { fontSize: 14, fontFamily: "Poppins-SemiBold" },
+  cardSub: { fontSize: 12, fontFamily: "SpaceGrotesk-Regular", marginTop: 1 },
   fields: { gap: 14 },
 
   typeRow: { flexDirection: "row", gap: 10 },
@@ -263,4 +488,73 @@ const s = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   submitText: { color: "#FFF", fontSize: 15, fontFamily: "SpaceGrotesk-SemiBold" },
+
+  docCard: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 9 },
+  docHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  docIndex: { width: 22, fontSize: 12, fontFamily: "Poppins-SemiBold" },
+  docNameInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "SpaceGrotesk-Medium",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: 6,
+    padding: 0,
+    margin: 0,
+  },
+  docDeleteBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#EF444418",
+  },
+  thumbRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  thumbWrap: { width: 72, height: 72, borderRadius: 10, overflow: "hidden", position: "relative" },
+  thumb: { width: 72, height: 72 },
+  thumbRemove: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
+  fileList: { gap: 6 },
+  fileRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: "#FFFFFF10",
+  },
+  fileName: { flex: 1, fontSize: 12, fontFamily: "SpaceGrotesk-Regular" },
+  attachBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  attachBtnText: { flex: 1, fontSize: 13, fontFamily: "SpaceGrotesk-Medium" },
+  addDocBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderRadius: 14,
+    paddingVertical: 12,
+  },
+  addDocBtnText: { fontSize: 14, fontFamily: "Poppins-SemiBold" },
 });

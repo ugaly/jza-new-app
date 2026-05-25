@@ -1,5 +1,6 @@
 import axios from "axios";
 import * as SecureStore from "expo-secure-store";
+import { emitAuthExpired } from "@/context/auth-events";
 
 import { BASE_URL, TOKEN_KEY, USER_KEY } from "./config";
 
@@ -37,15 +38,12 @@ apiClient.interceptors.response.use(
       );
     }
 
-    // If the server says the user is deactivated or deleted, clear stored
-    // credentials so AuthContext's session restore redirects to the login screen.
-    const forcedLogoutErrors = ["User is deactivated", "User is deleted"];
-    if (
-      error.response?.status === 401 &&
-      forcedLogoutErrors.includes(error.response?.data?.error)
-    ) {
+    // Any 401 means session is no longer valid. Clear storage and emit a global
+    // auth-expired event so UI state logs out immediately.
+    if (error.response?.status === 401) {
       await SecureStore.deleteItemAsync(TOKEN_KEY);
       await SecureStore.deleteItemAsync(USER_KEY);
+      emitAuthExpired();
     }
 
     return Promise.reject(error);

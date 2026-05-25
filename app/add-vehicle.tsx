@@ -46,7 +46,7 @@ interface Form {
 }
 
 const INIT: Form = {
-  type: "NORMAL", plateNumber: "", model: "",
+  type: "HEAVY", plateNumber: "", model: "",
   description: "", horseId: null, trailerId: null,
 };
 

@@ -1,34 +1,25 @@
 import {
   type VehiclePart,
   type VehiclePartType,
-  activateVehiclePart,
-  deactivateVehiclePart,
-  deleteVehiclePart,
   getVehicleParts,
-  getVehiclePartHistory,
-  type VehiclePartHistoryEntry,
 } from "@/api/vehicle-parts";
-import TimelineHistoryModal, { type TimelineHistoryRow } from "@/components/TimelineHistoryModal";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   AlertCircle,
   ArrowLeft,
-  History,
+  ChevronRight,
+  SlidersHorizontal,
   Layers,
   Plus,
-  PowerOff,
-  Trash2,
   Truck,
-  Zap,
 } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
-  ScrollView,
+  Modal,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -39,52 +30,40 @@ import { SafeAreaView } from "react-native-safe-area-context";
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 type FilterType = "ALL" | VehiclePartType;
+type AssignmentFilter = "ALL" | "ASSIGNED" | "UNASSIGNED";
 
-const FILTER_OPTIONS: { key: FilterType; label: string; color: string }[] = [
-  { key: "ALL",     label: "All",      color: "#6366F1" },
-  { key: "HORSE",   label: "Horses",   color: "#F97316" },
-  { key: "TRAILER", label: "Trailers", color: "#8B5CF6" },
+const FILTER_OPTIONS: { key: FilterType; label: string }[] = [
+  { key: "ALL", label: "All parts" },
+  { key: "HORSE", label: "Horses" },
+  { key: "TRAILER", label: "Trailers" },
 ];
 
-function mapPartHistoryToRows(items: VehiclePartHistoryEntry[]): TimelineHistoryRow[] {
-  return [...items]
-    .sort((a, b) => new Date(b.happenedAt).getTime() - new Date(a.happenedAt).getTime())
-    .map((e) => ({
-      id: e.id,
-      title: e.details,
-      badge: e.eventType,
-      dateLine: new Date(e.happenedAt).toLocaleString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    }));
-}
+const ASSIGNMENT_OPTIONS: { key: AssignmentFilter; label: string }[] = [
+  { key: "ALL", label: "All" },
+  { key: "ASSIGNED", label: "Assigned" },
+  { key: "UNASSIGNED", label: "Unassigned" },
+];
 
 // ─── Part row ─────────────────────────────────────────────────────────────────
 
 function PartRow({
   item,
   c,
-  isDark,
-  onToggle,
-  onDelete,
-  onHistory,
+  onPress,
 }: {
   item: VehiclePart;
   c: ReturnType<typeof useTheme>["colors"];
-  isDark: boolean;
-  onToggle: (item: VehiclePart) => void;
-  onDelete: (item: VehiclePart) => void;
-  onHistory: () => void;
+  onPress: (item: VehiclePart) => void;
 }) {
   const isHorse = item.partType === "HORSE";
   const accent  = isHorse ? "#F97316" : "#8B5CF6";
 
   return (
-    <View style={[rs.row, { backgroundColor: c.surface, borderColor: c.border }]}>
+    <TouchableOpacity
+      activeOpacity={0.85}
+      onPress={() => onPress(item)}
+      style={[rs.row, { backgroundColor: c.surface, borderColor: c.border }]}
+    >
       {/* Type icon */}
       <View style={[rs.iconBox, { backgroundColor: accent + "18" }]}>
         <Truck size={18} color={accent} strokeWidth={2} />
@@ -97,6 +76,19 @@ function PartRow({
           <View style={[rs.typeBadge, { backgroundColor: accent + "18", borderColor: accent + "40" }]}>
             <Text style={[rs.typeText, { color: accent }]}>{item.partType}</Text>
           </View>
+          <View
+            style={[
+              rs.assignBadge,
+              {
+                backgroundColor: item.assigned ? "#22C55E18" : "#F59E0B18",
+                borderColor: item.assigned ? "#22C55E40" : "#F59E0B40",
+              },
+            ]}
+          >
+            <Text style={[rs.assignText, { color: item.assigned ? "#16A34A" : "#D97706" }]}>
+              {item.assigned ? "ASSIGNED" : "UNASSIGNED"}
+            </Text>
+          </View>
         </View>
         <Text style={[rs.model, { color: c.textSecondary }]}>{item.model}</Text>
         {item.description ? (
@@ -104,88 +96,62 @@ function PartRow({
         ) : null}
       </View>
 
-      {/* Status + actions */}
+      {/* Status + open */}
       <View style={rs.actions}>
         <View style={[rs.statusDot, { backgroundColor: item.active ? "#22C55E" : "#EF4444" }]} />
-        <TouchableOpacity onPress={onHistory} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-          <History size={16} color={c.primary} strokeWidth={2} />
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => onToggle(item)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-          {item.active
-            ? <PowerOff size={16} color={c.textMuted} strokeWidth={2} />
-            : <Zap       size={16} color="#22C55E"     strokeWidth={2} />}
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => onDelete(item)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-          <Trash2 size={16} color={c.danger} strokeWidth={2} />
-        </TouchableOpacity>
+        <ChevronRight size={18} color={c.textMuted} strokeWidth={2.2} />
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function VehiclePartsScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { user }           = useAuth();
   const router             = useRouter();
   const c                  = colors;
 
   const [allParts,   setAllParts]   = useState<VehiclePart[]>([]);
-  const [filter,     setFilter]     = useState<FilterType>("ALL");
+  const [partFilter, setPartFilter] = useState<FilterType>("ALL");
+  const [assignFilter, setAssignFilter] = useState<AssignmentFilter>("ALL");
+  const [assignmentModalOpen, setAssignmentModalOpen] = useState(false);
   const [loading,    setLoading]    = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error,      setError]      = useState<string | null>(null);
   const initialLoadDone = useRef(false);
 
-  const [timeline, setTimeline] = useState<{
-    visible: boolean;
-    title: string;
-    loading: boolean;
-    error: string | null;
-    rows: TimelineHistoryRow[];
-  }>({ visible: false, title: "", loading: false, error: null, rows: [] });
-
-  const closeTimeline = () =>
-    setTimeline((t) => ({ ...t, visible: false }));
-
-  const openPartHistoryModal = async (item: VehiclePart) => {
-    setTimeline({
-      visible: true,
-      title: `${item.partType === "HORSE" ? "Horse" : "Trailer"} · ${item.plateNumber}`,
-      loading: true,
-      error: null,
-      rows: [],
-    });
-    const res = await getVehiclePartHistory(item.id);
-    if (!res.success) {
-      setTimeline((t) => ({ ...t, loading: false, error: res.error }));
-      return;
-    }
-    setTimeline((t) => ({ ...t, loading: false, rows: mapPartHistoryToRows(res.data) }));
-  };
-
-  // Derived filtered list
-  const parts = filter === "ALL" ? allParts : allParts.filter((p) => p.partType === filter);
+  // Server already applies filters; this is the rendered list.
+  const parts = allParts;
 
   // Counts per type for badges
   const countAll     = allParts.length;
   const countHorse   = allParts.filter((p) => p.partType === "HORSE").length;
   const countTrailer = allParts.filter((p) => p.partType === "TRAILER").length;
-  const countFor = (k: FilterType) =>
+  const countForType = (k: FilterType) =>
     k === "ALL" ? countAll : k === "HORSE" ? countHorse : countTrailer;
-
+  const countAssigned = allParts.filter((p) => p.assigned).length;
+  const countUnassigned = allParts.filter((p) => !p.assigned).length;
+  const countForAssignment = (k: AssignmentFilter) =>
+    k === "ALL" ? allParts.length : k === "ASSIGNED" ? countAssigned : countUnassigned;
   // ── Fetch ───────────────────────────────────────────────────────────────────
 
   const fetchParts = useCallback(async (silent = false) => {
     if (!user?.companyId) return;
     if (!silent) setLoading(true);
     setError(null);
-    const res = await getVehicleParts(user.companyId);
+    const res = await getVehicleParts(user.companyId, {
+      partType: partFilter === "ALL" ? undefined : partFilter,
+      assigned:
+        assignFilter === "ALL"
+          ? undefined
+          : assignFilter === "ASSIGNED",
+    });
     setLoading(false);
     if (!res.success) { setError(res.error); return; }
     setAllParts(res.data);
-  }, [user?.companyId]);
+  }, [user?.companyId, partFilter, assignFilter]);
 
   // Reload every time the screen comes into focus
   useFocusEffect(
@@ -195,59 +161,13 @@ export default function VehiclePartsScreen() {
     }, [fetchParts]),
   );
 
-  const applyFilter = (f: FilterType) => setFilter(f);
+  const applyPartFilter = (f: FilterType) => setPartFilter(f);
+  const applyAssignFilter = (f: AssignmentFilter) => setAssignFilter(f);
 
   const handleRefresh = async () => {
     setRefreshing(true);
     await fetchParts(true);
     setRefreshing(false);
-  };
-
-  // ── Actions ─────────────────────────────────────────────────────────────────
-
-  const handleToggle = (item: VehiclePart) => {
-    const action = item.active ? "deactivate" : "activate";
-    const label  = item.active ? "Deactivate" : "Activate";
-    const note   = !item.active ? "" :
-      item.partType === "TRAILER"
-        ? "\n\nIf assigned to a vehicle, it will be automatically unassigned."
-        : "\n\nNote: A horse that is assigned to a vehicle cannot be deactivated — unassign it first.";
-
-    Alert.alert(`${label} Part`, `${label} ${item.plateNumber}?${note}`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: label,
-        style: item.active ? "destructive" : "default",
-        onPress: async () => {
-          const res = item.active
-            ? await deactivateVehiclePart(item.id)
-            : await activateVehiclePart(item.id);
-          if (!res.success) { Alert.alert("Error", res.error); return; }
-          setAllParts((prev) =>
-            prev.map((p) => p.id === item.id ? { ...p, active: !item.active } : p),
-          );
-        },
-      },
-    ]);
-  };
-
-  const handleDelete = (item: VehiclePart) => {
-    const note = item.partType === "TRAILER"
-      ? "If assigned to a vehicle, it will be automatically unassigned first."
-      : "A horse that is currently assigned to a vehicle cannot be deleted — unassign it first.";
-
-    Alert.alert("Delete Part", `Delete ${item.plateNumber}?\n\n${note}\n\nThis cannot be undone.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          const res = await deleteVehiclePart(item.id);
-          if (!res.success) { Alert.alert("Error", res.error); return; }
-          setAllParts((prev) => prev.filter((p) => p.id !== item.id));
-        },
-      },
-    ]);
   };
 
   // ── Render ──────────────────────────────────────────────────────────────────
@@ -271,31 +191,86 @@ export default function VehiclePartsScreen() {
         )}
       </View>
 
-      {/* Filter chips */}
+      {/* Compact tab filters */}
       <View style={[s.filterBar, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterScroll}>
-          {FILTER_OPTIONS.map(({ key, label, color }) => {
-            const active = filter === key;
-            const cnt    = countFor(key);
-            return (
-              <TouchableOpacity
-                key={key}
-                onPress={() => applyFilter(key)}
-                activeOpacity={0.75}
-                style={[s.chip, active ? { backgroundColor: color, borderColor: color } : { borderColor: c.border }]}
-              >
-                {key !== "ALL" && <Truck size={11} color={active ? "#FFF" : color} strokeWidth={2} />}
-                <Text style={[s.chipText, { color: active ? "#FFF" : c.textSecondary }]}>{label}</Text>
-                {cnt > 0 && (
-                  <View style={[s.chipBadge, { backgroundColor: active ? "rgba(255,255,255,0.3)" : color + "22" }]}>
-                    <Text style={[s.chipBadgeText, { color: active ? "#FFF" : color }]}>{cnt}</Text>
+        <View style={[s.compactFilterRow, { borderBottomColor: c.border }]}>
+          <View style={s.tabRow}>
+            {FILTER_OPTIONS.map(({ key, label }) => {
+              const active = partFilter === key;
+              const cnt = countForType(key);
+              return (
+                <TouchableOpacity
+                  key={key}
+                  onPress={() => applyPartFilter(key)}
+                  activeOpacity={0.75}
+                  style={[s.tabItem, { borderBottomColor: active ? c.primary : "transparent" }]}
+                >
+                  <View style={s.tabContent}>
+                    <Text style={[s.tabText, { color: active ? c.primary : c.textSecondary }]}>{label}</Text>
+                    <View style={[s.tabBadge, { backgroundColor: active ? c.primary + "20" : c.border + "55" }]}>
+                      <Text style={[s.tabBadgeText, { color: active ? c.primary : c.textMuted }]}>{cnt}</Text>
+                    </View>
                   </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <TouchableOpacity
+            onPress={() => setAssignmentModalOpen(true)}
+            style={[s.filterIconBtn, { borderColor: c.border, backgroundColor: c.background }]}
+            activeOpacity={0.8}
+          >
+            <SlidersHorizontal size={16} color={c.primary} strokeWidth={2.2} />
+          </TouchableOpacity>
+        </View>
       </View>
+
+      <Modal
+        visible={assignmentModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAssignmentModalOpen(false)}
+      >
+        <TouchableOpacity
+          style={s.assignmentModalOverlay}
+          activeOpacity={1}
+          onPress={() => setAssignmentModalOpen(false)}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => {}}
+            style={[s.assignmentModalCard, { backgroundColor: c.surface, borderColor: c.border }]}
+          >
+            <Text style={[s.assignmentTitle, { color: c.textPrimary }]}>Assignment filter</Text>
+            {ASSIGNMENT_OPTIONS.map(({ key, label }) => {
+              const active = assignFilter === key;
+              const cnt = countForAssignment(key);
+              return (
+                <TouchableOpacity
+                  key={key}
+                  style={[
+                    s.assignmentOption,
+                    { borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primary + "12" : c.background },
+                  ]}
+                  onPress={() => {
+                    applyAssignFilter(key);
+                    setAssignmentModalOpen(false);
+                  }}
+                >
+                  <View style={s.assignmentOptionRow}>
+                    <Text style={[s.assignmentOptionText, { color: active ? c.primary : c.textSecondary }]}>
+                      {label}
+                    </Text>
+                    <View style={[s.assignmentOptionBadge, { backgroundColor: active ? c.primary + "20" : c.border + "66" }]}>
+                      <Text style={[s.assignmentOptionBadgeText, { color: active ? c.primary : c.textMuted }]}>{cnt}</Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Body */}
       {loading ? (
@@ -325,10 +300,7 @@ export default function VehiclePartsScreen() {
             <PartRow
               item={item}
               c={c}
-              isDark={isDark}
-              onToggle={handleToggle}
-              onDelete={handleDelete}
-              onHistory={() => openPartHistoryModal(item)}
+              onPress={() => router.push({ pathname: "/vehicle-part-detail", params: { partId: item.id } })}
             />
           )}
           ItemSeparatorComponent={() => <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginLeft: 72 }} />}
@@ -336,7 +308,7 @@ export default function VehiclePartsScreen() {
             <View style={s.empty}>
               <Layers size={44} color={c.textMuted} strokeWidth={1.2} />
               <Text style={[s.emptyText, { color: c.textMuted }]}>
-                {filter === "ALL" ? "No vehicle parts yet" : `No ${filter.toLowerCase()}s found`}
+                No parts match the selected filters
               </Text>
             </View>
           }
@@ -352,14 +324,6 @@ export default function VehiclePartsScreen() {
         <Plus size={22} color="#FFF" strokeWidth={2.5} />
       </TouchableOpacity>
 
-      <TimelineHistoryModal
-        visible={timeline.visible}
-        title={timeline.title}
-        loading={timeline.loading}
-        error={timeline.error}
-        rows={timeline.rows}
-        onClose={closeTimeline}
-      />
     </SafeAreaView>
   );
 }
@@ -382,6 +346,8 @@ const rs = StyleSheet.create({
   desc:   { fontSize: 11, fontFamily: "SpaceGrotesk-Regular" },
   typeBadge: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
   typeText:  { fontSize: 10, fontFamily: "SpaceGrotesk-SemiBold" },
+  assignBadge: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
+  assignText: { fontSize: 10, fontFamily: "SpaceGrotesk-SemiBold" },
   actions: { flexDirection: "row", alignItems: "center", gap: 14 },
   statusDot: { width: 7, height: 7, borderRadius: 4 },
 });
@@ -401,17 +367,83 @@ const s = StyleSheet.create({
   countChip: { borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
   countText: { fontSize: 13, fontFamily: "SpaceGrotesk-SemiBold" },
 
-  filterBar: { borderBottomWidth: StyleSheet.hairlineWidth },
-  filterScroll: { paddingHorizontal: 14, paddingVertical: 9, gap: 7, flexDirection: "row", alignItems: "center" },
-  chip: {
-    flexDirection: "row", alignItems: "center", gap: 5,
-    borderWidth: 1, borderRadius: 20,
-    paddingHorizontal: 12, paddingVertical: 5,
-    backgroundColor: "transparent",
+  filterBar: { borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 0 },
+  compactFilterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  chipText: { fontSize: 12, fontFamily: "SpaceGrotesk-Medium" },
-  chipBadge: { borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 },
-  chipBadgeText: { fontSize: 11, fontFamily: "SpaceGrotesk-SemiBold" },
+  tabRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    flex: 1,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 2.5,
+  },
+  tabText: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold", textAlign: "center" },
+  tabContent: { flexDirection: "row", alignItems: "center", gap: 6 },
+  tabBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+  },
+  tabBadgeText: { fontSize: 11, fontFamily: "SpaceGrotesk-SemiBold" },
+  filterIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+  },
+  assignmentModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.2)",
+    alignItems: "flex-end",
+    justifyContent: "flex-start",
+    paddingTop: 130,
+    paddingRight: 14,
+  },
+  assignmentModalCard: {
+    width: 190,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 10,
+    gap: 7,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
+  },
+  assignmentTitle: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold", marginBottom: 2 },
+  assignmentOption: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  assignmentOptionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  assignmentOptionText: { fontSize: 13, fontFamily: "SpaceGrotesk-Medium" },
+  assignmentOptionBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+  },
+  assignmentOptionBadgeText: { fontSize: 11, fontFamily: "SpaceGrotesk-SemiBold" },
 
   centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 32 },
   errorText: { fontSize: 16, fontFamily: "Poppins-SemiBold" },

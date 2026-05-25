@@ -1,7 +1,7 @@
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { useTheme } from "@/context/ThemeContext";
-import { Tabs } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
 import { LayoutDashboard, Home, Map, MapPin, Menu, User } from "lucide-react-native";
 import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,8 +32,12 @@ function TabIcon({ color, focused, icon: Icon }: TabIconProps) {
 export default function TabsLayout() {
   const { colors, isDark } = useTheme();
   const { t } = useI18n();
-  const { isOwner } = useAuth();
+  const { isOwner, isAuthenticated, isInitializing } = useAuth();
   const insets = useSafeAreaInsets();
+
+  if (!isInitializing && !isAuthenticated) {
+    return <Redirect href="/login" />;
+  }
 
   const bottomInset = insets.bottom;
   const TAB_BASE_HEIGHT = Platform.OS === "ios" ? 60 : 56;

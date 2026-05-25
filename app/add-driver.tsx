@@ -1,5 +1,5 @@
 import { type DocumentEntry, type FileEntry, registerDriver } from "@/api/register-driver";
-import { type Vehicle, getCompanyVehicles } from "@/api/vehicles";
+import { type Vehicle, getUnassignedActiveVehicles } from "@/api/vehicles";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import * as DocumentPicker from "expo-document-picker";
@@ -422,7 +422,7 @@ export default function AddDriverScreen() {
     if (vehicles.length > 0) return;
     setVehiclesLoading(true);
     setVehiclesError("");
-    const res = await getCompanyVehicles(user?.companyId ?? "", false);
+    const res = await getUnassignedActiveVehicles(user?.companyId ?? "");
     if (res.success) setVehicles(res.data);
     else setVehiclesError(res.error);
     setVehiclesLoading(false);

@@ -3,10 +3,9 @@ import { useTheme } from "@/context/ThemeContext";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import {
-  AlertTriangle,
-  ArrowLeft,
   ChevronDown,
   ChevronUp,
+  Layers,
   Navigation,
   Radio,
   Route,
@@ -19,10 +18,13 @@ import {
   Animated,
   Dimensions,
   FlatList,
+  Linking,
+  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   PanResponder,
   Platform,
+  Share,
   StatusBar,
   StyleSheet,
   Text,
@@ -43,6 +45,8 @@ const MOCK_DRIVERS = [
     id: "DRV-001",
     name: "Juma Mfinanga",
     plate: "HZ-2041",
+    horse: "HZ-2041",
+    trailer: "TRL-8801",
     avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop&crop=face",
     status: "on_trip" as const,
     journey: "JRNY-24031",
@@ -56,6 +60,8 @@ const MOCK_DRIVERS = [
     id: "DRV-002",
     name: "Neema Mushi",
     plate: "HZ-2079",
+    horse: "HZ-2079",
+    trailer: "TRL-8802",
     avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&h=200&fit=crop&crop=face",
     status: "online" as const,
     journey: null,
@@ -69,6 +75,8 @@ const MOCK_DRIVERS = [
     id: "DRV-003",
     name: "Hassan Mzava",
     plate: "HZ-1933",
+    horse: "HZ-1933",
+    trailer: "TRL-8803",
     avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&h=200&fit=crop&crop=face",
     status: "on_trip" as const,
     journey: "JRNY-24029",
@@ -82,6 +90,8 @@ const MOCK_DRIVERS = [
     id: "DRV-004",
     name: "Amina Saleh",
     plate: "HZ-2103",
+    horse: "HZ-2103",
+    trailer: "TRL-8804",
     avatar: "https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?w=200&h=200&fit=crop&crop=face",
     status: "on_trip" as const,
     journey: "JRNY-24027",
@@ -95,6 +105,8 @@ const MOCK_DRIVERS = [
     id: "DRV-005",
     name: "Baraka Omari",
     plate: "HZ-1855",
+    horse: "HZ-1855",
+    trailer: "TRL-8805",
     avatar: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=200&h=200&fit=crop&crop=face",
     status: "online" as const,
     journey: null,
@@ -108,6 +120,8 @@ const MOCK_DRIVERS = [
     id: "DRV-006",
     name: "Rehema Kilio",
     plate: "HZ-2211",
+    horse: "HZ-2211",
+    trailer: "TRL-8806",
     avatar: "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=200&h=200&fit=crop&crop=face",
     status: "on_trip" as const,
     journey: "JRNY-24025",
@@ -165,6 +179,9 @@ export default function BossLocationScreen() {
   const [snapIndex, setSnapIndex] = useState(0);
   const snapIndexRef = useRef(0); // ref copy so PanResponder can read without closure issues
   const [selectedDriver, setSelectedDriver] = useState<Driver | null>(null);
+  const [sheetVisible, setSheetVisible] = useState(false);
+  const [satelliteView, setSatelliteView] = useState(false);
+  const [detailDriver, setDetailDriver] = useState<Driver | null>(null);
 
   // FlatList scroll tracking for pull-to-collapse
   const scrollDragStartY = useRef(0);
@@ -241,11 +258,39 @@ export default function BossLocationScreen() {
 
   const focusDriver = (driver: Driver) => {
     setSelectedDriver(driver);
+    setSheetVisible(true);
     mapRef.current?.animateToRegion(
       { latitude: driver.lat, longitude: driver.lng, latitudeDelta: 0.5, longitudeDelta: 0.5 },
       900
     );
     updateSnap(0);
+  };
+
+  const getDistanceMeters = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+    const toRad = (v: number) => (v * Math.PI) / 180;
+    const R = 6371000;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const cVal = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * cVal;
+  };
+
+  const handleMapLongPress = (latitude: number, longitude: number) => {
+    let nearest: Driver | null = null;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const d of MOCK_DRIVERS) {
+      const distance = getDistanceMeters(latitude, longitude, d.lat, d.lng);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = d;
+      }
+    }
+    if (nearest && nearestDistance <= 900) {
+      setDetailDriver(nearest);
+    }
   };
 
   // Called when FlatList is scrolled to top and user drags down — collapse one level
@@ -262,6 +307,17 @@ export default function BossLocationScreen() {
 
   const onTripDrivers = MOCK_DRIVERS.filter((d) => d.status === "on_trip");
   const onlineDrivers = MOCK_DRIVERS.filter((d) => d.status === "online");
+  const mapLinkFor = (d: Driver) =>
+    `https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}`;
+
+  const toggleSheet = () => {
+    if (sheetVisible) {
+      setSheetVisible(false);
+      return;
+    }
+    setSheetVisible(true);
+    updateSnap(0);
+  };
 
   const renderDriver = ({ item, index }: { item: Driver; index: number }) => {
     const isSelected = selectedDriver?.id === item.id;
@@ -342,10 +398,15 @@ export default function BossLocationScreen() {
         provider={PROVIDER_GOOGLE}
         style={StyleSheet.absoluteFill}
         initialRegion={MAP_CENTER}
+        mapType={satelliteView ? "satellite" : "standard"}
         showsUserLocation={false}
         showsMyLocationButton={false}
         showsCompass={false}
-        customMapStyle={isDark ? DARK_MAP_STYLE : CLEAN_MAP_STYLE}
+        onLongPress={(e) => {
+          const { latitude, longitude } = e.nativeEvent.coordinate;
+          handleMapLongPress(latitude, longitude);
+        }}
+        customMapStyle={satelliteView ? undefined : isDark ? DARK_MAP_STYLE : CLEAN_MAP_STYLE}
       >
         {MOCK_DRIVERS.map((driver) => (
           <Marker
@@ -387,9 +448,9 @@ export default function BossLocationScreen() {
             { backgroundColor: isDark ? "rgba(20,20,30,0.93)" : "rgba(255,255,255,0.95)", borderColor: c.border },
           ]}
         >
-          {/* Back button */}
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ArrowLeft size={18} color={c.textPrimary} strokeWidth={2} />
+          {/* Driver drawer toggle */}
+          <TouchableOpacity onPress={toggleSheet} style={[styles.topIconBtn, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
+            <Users size={16} color={c.primary} strokeWidth={2.2} />
           </TouchableOpacity>
 
           <View style={[styles.topDivider, { backgroundColor: c.border }]} />
@@ -429,29 +490,30 @@ export default function BossLocationScreen() {
               </TouchableOpacity>
             </>
           )}
+
+          <View style={[styles.topDivider, { backgroundColor: c.border }]} />
+          <TouchableOpacity
+            onPress={() => setSatelliteView((v) => !v)}
+            style={[styles.topIconBtn, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}
+          >
+            <Layers size={16} color={satelliteView ? c.primary : c.textMuted} strokeWidth={2.2} />
+          </TouchableOpacity>
         </View>
       </View>
 
-      {/* Alert chip */}
-      <View style={[styles.alertChip, { top: topPad + 82 }]}>
-        <View style={[styles.alertChipInner, { backgroundColor: isDark ? "rgba(239,68,68,0.15)" : "#FEE2E2", borderColor: "#EF444440" }]}>
-          <AlertTriangle size={12} color="#EF4444" strokeWidth={2} />
-          <Text style={styles.alertChipText}>3 pending issues</Text>
-        </View>
-      </View>
-
-      {/* Bottom sheet — fullSheetPan only activates at 30% (scrollEnabled=false) */}
-      <Animated.View
-        {...fullSheetPan.panHandlers}
-        style={[
-          styles.sheet,
-          {
-            height: sheetHeight,
-            backgroundColor: isDark ? "rgba(14,16,26,0.98)" : "#FFFFFF",
-            borderColor: c.border,
-          },
-        ]}
-      >
+      {/* Bottom sheet — hidden by default, toggled by floating button */}
+      {sheetVisible ? (
+        <Animated.View
+          {...fullSheetPan.panHandlers}
+          style={[
+            styles.sheet,
+            {
+              height: sheetHeight,
+              backgroundColor: isDark ? "rgba(14,16,26,0.98)" : "#FFFFFF",
+              borderColor: c.border,
+            },
+          ]}
+        >
         {/* Drag handle area — always responds to pan for snapping */}
         <View {...handlePan.panHandlers} style={styles.handleArea}>
           <View style={[styles.handle, { backgroundColor: c.border }]} />
@@ -544,7 +606,62 @@ export default function BossLocationScreen() {
             ) : null
           }
         />
-      </Animated.View>
+        </Animated.View>
+      ) : null}
+
+      <Modal visible={!!detailDriver} transparent animationType="fade" onRequestClose={() => setDetailDriver(null)}>
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.driverModalCard,
+              { backgroundColor: isDark ? "rgba(14,16,26,0.98)" : "#FFFFFF", borderColor: c.border },
+            ]}
+          >
+            <Text style={[styles.driverModalTitle, { color: c.textPrimary }]}>
+              {detailDriver?.name ?? "Driver"}
+            </Text>
+            <Text style={[styles.driverModalSub, { color: c.textSecondary }]}>
+              Vehicle: {detailDriver?.plate ?? "—"}
+            </Text>
+            <Text style={[styles.driverModalSub, { color: c.textSecondary }]}>
+              Horse: {detailDriver?.horse ?? "—"}
+            </Text>
+            <Text style={[styles.driverModalSub, { color: c.textSecondary }]}>
+              Trailer: {detailDriver?.trailer ?? "—"}
+            </Text>
+            <Text style={[styles.driverModalSub, { color: c.textSecondary }]}>
+              Current location: {detailDriver ? `${detailDriver.lat.toFixed(5)}, ${detailDriver.lng.toFixed(5)}` : "—"}
+            </Text>
+
+            <View style={styles.driverModalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                onPress={async () => {
+                  if (!detailDriver) return;
+                  const link = mapLinkFor(detailDriver);
+                  await Linking.openURL(link);
+                }}
+              >
+                <Text style={[styles.modalBtnText, { color: c.primary }]}>Open in Google Maps</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}
+                onPress={async () => {
+                  if (!detailDriver) return;
+                  const link = mapLinkFor(detailDriver);
+                  await Share.share({ message: `${detailDriver.name} location: ${link}` });
+                }}
+              >
+                <Text style={[styles.modalBtnText, { color: c.primary }]}>Share location link</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity onPress={() => setDetailDriver(null)} style={[styles.closeDetailBtn, { borderColor: c.border }]}>
+              <Text style={[styles.closeDetailBtnText, { color: c.textSecondary }]}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -580,9 +697,11 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 6,
   },
-  backBtn: {
-    width: 32,
-    height: 32,
+  topIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -591,18 +710,44 @@ const styles = StyleSheet.create({
   topStatLabel: { fontSize: 11, fontFamily: "SpaceGrotesk-Regular" },
   topDivider: { width: 1, height: 18 },
   clearText: { fontSize: 12, fontFamily: "SpaceGrotesk-SemiBold" },
-
-  alertChip: { position: "absolute", left: 16, zIndex: 10 },
-  alertChipInner: {
-    flexDirection: "row",
+  modalOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.38)",
     alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    justifyContent: "center",
+    padding: 20,
+    zIndex: 20,
   },
-  alertChipText: { color: "#EF4444", fontSize: 11, fontFamily: "SpaceGrotesk-SemiBold" },
+  driverModalCard: {
+    width: "100%",
+    maxWidth: 420,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    gap: 8,
+  },
+  driverModalTitle: { fontSize: 18, fontFamily: "Poppins-SemiBold" },
+  driverModalSub: { fontSize: 13, fontFamily: "SpaceGrotesk-Regular" },
+  driverModalActions: { gap: 8, marginTop: 8 },
+  modalBtn: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalBtnText: { fontSize: 13, fontFamily: "SpaceGrotesk-SemiBold" },
+  closeDetailBtn: {
+    marginTop: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  closeDetailBtnText: { fontSize: 13, fontFamily: "SpaceGrotesk-Medium" },
+
 
   sheet: {
     position: "absolute",

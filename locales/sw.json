@@ -14,6 +14,8 @@
     "feature_secure": "Salama na imara",
     "headline": "Usafirishaji wa Akili\nUliofanywa Rahisi",
     "subtitle": "Endelea kupata taarifa kila hatua kwa ufuatiliaji wa moja kwa moja na usimamizi wa utoaji.",
+    "get_started_title": "Anza sasa",
+    "get_started_subtitle": "Chagua lugha unayopendelea kisha endelea kwenye ukurasa wa kuingia salama.",
     "get_started": "Anza Sasa",
     "footer": "Lango la dereva · Ingia kwa usalama"
   },
@@ -62,8 +64,8 @@
         "description": "Fungua ramani ya ufuatiliaji wa sasa na hali ya njia."
       },
       "burden": {
-        "title": "Madeni",
-        "description": "Fuatilia burden za kampuni, makato, au madeni ya dereva kama yapo."
+        "title": "Madeni (Liability)",
+        "description": "Angalia na simamia madeni ya dereva pamoja na marejesho ya installments."
       },
       "documents": {
         "title": "Nyaraka",
@@ -100,8 +102,8 @@
         "description": "Muhtasari wa kila mwezi, matumizi ya mafuta na takwimu za utendaji."
       },
       "finance": {
-        "title": "Fedha",
-        "description": "Fuatilia gharama, ankara na muhtasari wa gharama za fleet."
+        "title": "Madeni (Liability)",
+        "description": "Angalia na simamia madeni ya dereva pamoja na marejesho ya installments."
       },
       "settings": {
         "title": "Mipangilio",
@@ -138,6 +140,36 @@
       "go": "Kwenda tu",
       "return": "Kwenda na kurudi"
     },
+    "return_trip_badge": "Kurudi",
+    "export_excel": "Hamisha Excel",
+    "export_excel_hint": "Gusa ondoa kwenye safu iliyoongezwa kwa makosa, kisha pakua. Faili inatumia seli kubwa na mipaka mweusi ili iwe wazi katika Excel.",
+    "export_remove_row": "Ondoa kwenye hamisho",
+    "export_download": "Pakua Excel",
+    "export_include_all": "Jumuisha zote tena",
+    "export_close": "Funga",
+    "export_none_selected": "Jumuisha angalau safari moja ili kupakua.",
+    "export_list_empty": "Hakuna safari kwenye orodha ya kuhamisha. Tumia “Jumuisha zote tena” au funga.",
+    "excel": {
+      "sheet_name": "Safari",
+      "col_journey_id": "Kitambulisho cha safari",
+      "col_name": "Jina la safari",
+      "col_from": "Kutoka",
+      "col_to": "Kwenda",
+      "col_status": "Hali",
+      "col_trip_type": "Aina ya safari",
+      "col_date": "Tarehe ya kuanza",
+      "col_driver": "Dereva",
+      "col_horse": "Horse",
+      "col_trailer": "Trailer",
+      "col_price": "Bei kwenye safu",
+      "col_return_fare": "Bei ya kurudi (pamoja)",
+      "col_km": "Km zinazokadiriwa",
+      "col_load": "Mzigo",
+      "col_litres": "Lita zinazokadiriwa",
+      "col_notes": "Maelezo",
+      "trip_go": "Kwenda",
+      "trip_return": "Kurudi"
+    },
     "add": {
       "button": "Safari mpya",
       "title": "Safari mpya",
@@ -146,18 +178,21 @@
         "details": "Safari",
         "product": "Mzigo",
         "driver": "Dereva",
+        "documents": "Nyaraka",
         "confirm": "Thibitisha"
       },
       "step_subtitles": {
         "details": "Weka njia, jina la safari, na tarehe ya kuanza.",
         "product": "Weka taarifa za bei ya kwenda, mzigo, na makadirio ya safari.",
         "driver": "Chagua dereva sahihi pamoja na horse na trailer.",
+        "documents": "Ambatanisha faili sasa au ruka — sawa na usajili wa dereva.",
         "confirm": "Kagua muhtasari wa safari nzima kabla ya kuiunda."
       },
       "step_hints": {
         "details": "Taarifa hizi zinaeleza safari na mwanzo pamoja na mwisho wake.",
         "product": "Ongeza mafuta, umbali, na taarifa za biashara za safari ya kwenda.",
         "driver": "Chagua rekodi ya dereva inayolingana na unit iliyopangwa kwenda safari.",
+        "documents": "Vikundi vilivyo na majina na viashiria vya faili — vinapakiwa pamoja na safari."
       },
       "select_driver": "Chagua dereva",
       "select_driver_subtitle": "Chagua dereva, namba ya horse, na namba ya trailer iliyopangwa.",
@@ -185,21 +220,142 @@
         "no_driver": "Dereva hajachaguliwa"
       },
       "return_later_hint": "Taarifa za kurudi zitaongezwa baadaye kwenye maelezo ya safari baada ya safari ya kwenda kukamilika.",
+      "maps_key_missing": "Weka ufunguo wa Google Maps katika app.json (ios.config.googleMapsApiKey na android.config.googleMaps.apiKey) na uwasha Places API na Distance Matrix API. Vituo vinachaguliwa kutoka kwa utafutaji tu.",
+      "route_distance_loading": "Inahesabu umbali wa kuendesha…",
+      "route_distance_failed": "Haikuweza kupata umbali kutoka ramani. Weka makadirio ya km hatua ya Bidhaa.",
+      "route_distance_estimate": "Umbali wa makadirio kwa kuendesha ≈ %{km} km (unaweza kurekebisha kwenye Bidhaa).",
+      "consumption_rate_label": "Lita kwa km (mpango)",
+      "consumption_rate_hint": "Tumika hapa tu kuhesabu lita kutoka km (× km). Chaguo-msingi 0.5. Haijatumiwa kwenye seva.",
+      "documents_section_title": "Viambatanisho (si lazima)",
+      "documents_section_hint": "Barua, CMR, au picha. Faili zinapakiwa mara tu safari inapoundwa.",
+      "documents_add_group": "Ongeza waraka",
+      "documents_add_files": "Ongeza faili",
+      "documents_name_placeholder": "Mf. CMR, Barua ya utoaji",
+      "documents_pick_title": "Ongeza faili",
+      "documents_pick_gallery": "Matunzio",
+      "documents_pick_camera": "Kamera",
+      "documents_pick_files": "Vinjari faili",
+      "documents_pick_cancel": "Ghairi",
+      "documents_summary_none": "Hakuna viambatanisho",
+      "error_documents_incomplete": "Kila safu ya waraka inahitaji jina na angalau faili moja, au futa safu.",
+      "no_dispatch_vehicles": "Hakuna gari linalopatikana kwa safari mpya. Dereva ana safari hai (Rasimu / Iliyopangwa / Inaendelea) hawezi pokea nyingine — maliza au futa safari ya sasa kwanza.",
       "error_required": "Weka jina la safari, kutoka, kwenda, na bei ya kwenda.",
       "error_step_details": "Weka jina la safari, kutoka, na kwenda kabla ya kuendelea.",
       "error_driver": "Chagua dereva wa safari hii.",
       "error_litres": "Weka makadirio ya idadi ya lita.",
       "error_km": "Weka makadirio ya umbali kwa km."
+    },
+    "return_add": {
+      "title": "Ongeza safari ya kurudi",
+      "steps": {
+        "details": "Njia",
+        "product": "Bei",
+        "documents": "Nyaraka",
+        "confirm": "Thibitisha"
+      },
+      "step_subtitles": {
+        "details": "Safari ya kurudi huanzia mahali safari ya kwenda ilipoishia.",
+        "product": "Weka bei ya safari ya kurudi (lazima) na makadirio ya mafuta.",
+        "documents": "Ambatanisha CMR, vibali, au picha za safari ya kurudi (si lazima).",
+        "confirm": "Thibitisha kabla ya kuunda safari ya kurudi."
+      },
+      "hints": {
+        "details": "Jina la safari na njia hazikopi kutoka safari ya kwenda — zijaze hapa.",
+        "product": "Bei ya kurudi ni ada ya safari hii pekee (si bei ya safari ya kwenda). Mzigo, km, na lita zimechukuliwa kutoka safari ya kwenda.",
+        "documents": "Sawa na safari ya kwenda — vikundi vilivyo na majina na faili katika ombi moja."
+      },
+      "name_placeholder": "Mf. Dodoma → Dar kurudi",
+      "missing_go_id": "Kitambulisho cha safari ya kwenda hakipo.",
+      "not_go_leg": "Fungua skrini hii kutoka safari ya kwenda.",
+      "already_exists": "Safari hii tayari ina safari ya kurudi.",
+      "go_back": "Rudi nyuma",
+      "same_as_go": "Gari na dereva sawa na safari ya kwenda",
+      "confirm_title": "Thibitisha safari ya kurudi",
+      "submit": "Unda safari ya kurudi",
+      "return_price": "Bei ya kurudi",
+      "return_price_placeholder": "Mf. 1,200,000",
+      "return_price_hint": "Lazima — bei ya biashara ya safari hii ya kurudi (inahifadhiwa kama bei ya safari).",
+      "error_return_price": "Weka bei halali ya safari ya kurudi.",
+      "linked_go_journey": "Kitambulisho cha safari ya kwenda: %{goId}"
     }
   },
   "journey_details": {
+    "loading": "Inapakia safari…",
+    "return_leg_title": "Safari ya kurudi",
+    "return_leg_pending": "Safari ya kurudi bado haijaongezwa.",
+    "documents_title": "Nyaraka",
+    "documents_subtitle": "CMR, vibali, barua, au picha zilizo na safari hii.",
+    "documents_add": "Ongeza waraka",
+    "documents_modal_title": "Waraka mpya",
+    "documents_modal_name": "Jina la waraka",
+    "documents_modal_upload": "Pakia",
+    "documents_empty": "Hakuna nyaraka bado.",
+    "documents_section_label": "NYARAKA ZA SAFARI",
+    "documents_go_label": "NYARAKA ZA SAFARI YA KWENDA",
+    "documents_go_subtitle": "CMR, vibali, na barua za safari ya kwenda.",
+    "documents_return_label": "NYARAKA ZA SAFARI YA KURUDI",
+    "documents_return_subtitle": "Faili zinazohifadhiwa kwenye safari ya kurudi peke yake.",
+    "document_viewer_title": "Mwonyesha wa hati",
+    "documents_open": "Fungua",
     "shared_title": "Safari ya pamoja",
     "shared_subtitle": "Safari ya kwenda na mpangilio wa kurudi vinabaki chini ya rekodi moja ya safari.",
+    "field_workflow_status": "Hali ya mtiririko",
+    "trip_reference_title": "Vitambulisho vya safari",
+    "trip_reference_subtitle": "Tumia vitambulisho hivi kwa msaada, dispatch, na kuunganisha safari ya kwenda na kurudi.",
+    "ids_go_label": "Kitambulisho cha safari ya kwenda",
+    "ids_return_label": "Kitambulisho cha safari ya kurudi",
+    "workflow_status_title": "Badilisha hali",
+    "workflow_status_subtitle": "Safari mpya huanza kama Imepangwa. Chagua hali inayolingana na safari halisi (safari ya kurudi ina sheria za ziidi dhidi ya safari ya kwenda).",
+    "workflow_status_subtitle_go": "Safari mpya huanza kama Imepangwa. Sasisha safu hii unapoendelea na safari ya kwenda.",
+    "status_history_cta": "Historia ya hali",
+    "status_history_title": "Historia ya hali",
+    "status_history_empty": "Hakuna mabadiliko ya hali bado.",
+    "finance_summary": {
+      "title": "Muhtasari wa haraka wa fedha",
+      "header_id_hint": "Gusa kwa mapato na matumizi",
+      "go_trip": "Safari ya kwenda",
+      "return_trip": "Safari ya kurudi",
+      "revenue_col": "Mapato",
+      "total_revenue": "Jumla ya mapato",
+      "total_expenses": "Jumla ya matumizi",
+      "expense_go": "Matumizi ya kwenda",
+      "expense_return": "Matumizi ya kurudi",
+      "net": "Halisi (mapato − matumizi)",
+      "share_pdf": "Shiriki muhtasari kama PDF",
+      "pdf_badge": "MUHTASARI"
+    },
+    "status_block": {
+      "alert_title": "Hali hairuhusiwi",
+      "return_complete_needs_go_complete": "Safari ya kwenda lazima imalizike kabla ya kuweka safari ya kurudi kama imekamilika.",
+      "return_in_progress_needs_go_not_in_progress": "Safari ya kurudi haiwezi kuwa inaendelea wakati safari ya kwenda bado inaendelea."
+    },
     "tabs": {
       "overview": "Muhtasari",
       "expenses": "Matumizi",
       "fuel": "Mafuta",
+      "payments": "Malipo",
       "return": "Kurudi"
+    },
+    "payments": {
+      "title": "Installment za malipo",
+      "subtitle": "Sajili installments za kulipa kwa safari ya kwenda au kurudi.",
+      "total_go": "Jumla GO",
+      "total_return": "Jumla RETURN",
+      "payment_made": "Malipo yaliyofanyika",
+      "remaining": "Salio",
+      "add": "Ongeza malipo",
+      "modal_title": "Ongeza installment ya malipo",
+      "amount": "Kiasi",
+      "amount_placeholder": "100,000",
+      "paid_at": "Muda wa malipo (ISO hiari)",
+      "paid_at_placeholder": "2026-05-03T10:15:00Z",
+      "description": "Maelezo",
+      "description_placeholder": "Installment ya advance",
+      "default_description": "Hakuna maelezo yaliyoongezwa.",
+      "reference": "Rejea",
+      "reference_placeholder": "PAY-2026-0001",
+      "file": "Ambatanisha faili (hiari)",
+      "save": "Hifadhi malipo"
     },
     "expenses": {
       "title": "Matumizi ya safari",
@@ -211,7 +367,8 @@
       "note": "Maelezo",
       "note_placeholder": "Sababu ya matumizi haya",
       "default_note": "Hakuna maelezo ya ziada.",
-      "add": "Ongeza matumizi"
+      "add": "Ongeza matumizi",
+      "total": "Jumla ya matumizi"
     },
     "fuel": {
       "title": "Matumizi ya mafuta",
@@ -235,17 +392,40 @@
       "default_description": "Hakuna maelezo ya ziada ya mafuta.",
       "save": "Hifadhi entry ya mafuta"
     },
+    "api_status": {
+      "DRAFT": "Rasimu",
+      "SCHEDULED": "Imepangwa",
+      "IN_PROGRESS": "Inaendelea",
+      "COMPLETED": "Imekamilika",
+      "CANCELLED": "Imefutwa"
+    },
     "return": {
       "title": "Mpangilio wa kurudi",
       "subtitle": "Panga nini kitarejeshwa ndani ya safari hiyo hiyo baada ya safari ya kwenda kukamilika.",
-      "shared_note": "Kwenda na kurudi vinatumia safari moja. Tumia tab hii kuweka kiasi cha kurudi na maelezo ya ziada ya kurudi.",
+      "shared_note": "Tumia gari na dereva sawa na safari ya kwenda. Unachagua jina la kurudi, bei, na ada ya ziada ikiwa ipo.",
       "amount": "Kiasi cha kurudi",
       "amount_placeholder": "$900",
       "note": "Maelezo ya kurudi",
       "note_placeholder": "Eleza mzigo wa kurudi, sehemu ya kuchukua, au maelezo ya mteja",
       "submit": "Wasilisha mpangilio wa kurudi",
       "saved_title": "Mpangilio wa kurudi umehifadhiwa",
-      "empty_note": "Hakuna maelezo ya ziada ya kurudi"
+      "empty_note": "Hakuna maelezo ya ziada ya kurudi",
+      "summary_title": "Safari ya kurudi",
+      "field_status": "Hali",
+      "field_arrival": "Kufika",
+      "field_horse": "Horse",
+      "field_trailer": "Trailer",
+      "field_journey_id": "Kitambulisho cha safari",
+      "optional_fee_label": "Ada ya ziada ya kurudi",
+      "documents_section_title": "NYARAKA ZA KURUDI",
+      "documents_section_subtitle": "Faili zote za safari hii ya kurudi — pia zinaonekana katika Muhtasari.",
+      "add_title": "Ongeza safari ya kurudi",
+      "add_subtitle": "Chaguo-msingi yanalingana na safari ya kwenda (njia imebadilishwa, mzigo, mafuta). Weka jina jipya na bei ya kwenda.",
+      "add_cta": "Ongeza safari ya kurudi",
+      "viewing_return_leg": "Skrini hii inaonyesha safari ya kurudi uliyofungua kutoka orodha.",
+      "unavailable": "Fungua safari ya kwenda kuongeza au kuona safari ya kurudi.",
+      "workflow_status_title": "Hali ya safari ya kurudi",
+      "workflow_status_subtitle": "Hatua za kurudi zinategemea safari ya kwenda (kwa mfano, huwezi kamilisha kurudi kabla ya kwenda kuisha). Historia ya hali iko kwenye rekodi hii ya safari ya kurudi."
     }
   },
   "driver_add": {
@@ -322,7 +502,7 @@
         "monthJourneys": "Safari za mwezi huu",
         "activeJourneys": "Safari zinazoendelea",
         "driversActive": "Madereva waliopo sasa",
-        "pendingIssues": "Masuala yanayosubiri"
+        "assignedDrivers": "Madereva waliopangiwa"
       }
     }
   },

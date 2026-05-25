@@ -10,6 +10,7 @@ import React, {
 
 import { type ApiUser, loginApi } from "@/api/auth";
 import { TOKEN_KEY, USER_KEY, resolveUrl } from "@/api/config";
+import { onAuthExpired } from "./auth-events";
 
 // ─── Legacy driver shape (kept so existing screens compile unchanged) ─────────
 export interface Driver {
@@ -111,6 +112,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (saved) setUser(saved);
       })
       .finally(() => setIsInitializing(false));
+  }, []);
+
+  // Global unauthorized hook from api client (401). Immediately drop in-memory
+  // session so route guards can redirect to login.
+  useEffect(() => {
+    return onAuthExpired(() => {
+      setUser(null);
+    });
   }, []);
 
   const login = useCallback(
